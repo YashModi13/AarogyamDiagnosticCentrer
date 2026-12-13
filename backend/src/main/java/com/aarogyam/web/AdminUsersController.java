@@ -1,0 +1,225 @@
+package com.aarogyam.web;
+
+import com.aarogyam.model.ActivityLog;
+import com.aarogyam.model.AdminUser;
+import com.aarogyam.model.RolePermission;
+import com.aarogyam.repo.ActivityLogRepository;
+import com.aarogyam.repo.AdminUserRepository;
+import com.aarogyam.repo.RolePermissionRepository;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/admin")
+public class AdminUsersController {
+    private static final Set<String> VALID_ROLES = Set.of(
+            "SUPER_ADMIN", "ADMIN", "PHLEBOTOMIST", "LAB_TECHNICIAN", "PATHOLOGIST");
+
+    public record CreateUserBody(
+            @NotBlank String username,
+            @NotBlank String fullName,
+            String phone,
+            @NotBlank String role,
+            @NotBlank String password) {}
+
+    public record UpdateUserBody(
+            @NotBlank String fullName,
+            String phone,
+            @NotBlank String role,
+            String newPassword) {}
+
+    public record ActiveBody(boolean active) {}
+
+    private final AdminUserRepository users;
+    private final ActivityLogRepository logs;
+    private final RolePermissionRepository rolePermissions;
+    private final AdminSessionService sessions;
+    private final AuditLogService audit;
+    private final AppProperties props;
+
+    public AdminUsersController(
+            AdminUserRepository users,
+            ActivityLogRepository logs,
+            RolePermissionRepository rolePermissions,
+            AdminSessionService sessions,
+            AuditLogService audit,
+            AppProperties props) {
+        this.users = users;
+        this.logs = logs;
+        this.rolePermissions = rolePermissions;
+        this.sessions = sessions;
+        this.audit = audit;
+        this.props = props;
+    }
+
+    @GetMapping("/staff-options")
+    public List<Map<String, Object>> staffOptions() {
+        return users.findByActiveTrueOrderByRoleAscFullNameAsc().stream()
+                .map(u -> Map.<String, Object>of(
+                        "id", u.getId(),
+                        "fullName", u.getFullName(),
+                        "role", u.getRole(),
+                        "phone", u.getPhone() != null ? u.getPhone() : ""))
+                .toList();
+    }
+
+    @GetMapping("/users")
+    public Object listUsers(
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) Long offset,
+            @RequestParam(required = false) String role,
+            @RequestParam(required = false) String status) {
+        if (limit == null && offset == null) {
+            return users.findAllByOrderByIdAsc();
+        }
+        Specification<AdminUser> spec = (root, query, cb) -> {
+            List<Predicate> preds = new ArrayList<>();
+            if (role != null && !role.isBlank() && !"ALL".equalsIgnoreCase(role)) {
+                preds.add(cb.equal(cb.upper(root.get("role")), role.trim().toUpperCase()));
+            }
+            if ("ACTIVE".equalsIgnoreCase(status)) preds.add(cb.isTrue(root.get("active")));
+            if ("INACTIVE".equalsIgnoreCase(status)) preds.add(cb.isFalse(root.get("active")));
+            return cb.and(preds.toArray(new Predicate[0]));
+        };
+        var pageReq = OffsetLimitPageable.of(limit, offset, props, Sort.by("id").ascending());
+        Page<AdminUser> page = users.findAll(spec, pageReq);
+        return PagedResult.from(page, pageReq.getPageSize(), pageReq.getOffset());
+    }
+
+    @PostMapping("/users")
+    public ResponseEntity<?> createUser(@Valid @RequestBody CreateUserBody body, HttpServletRequest req) {
+        String role = body.role().trim().toUpperCase();
+        if (!VALID_ROLES.contains(role)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Invalid role: " + role));
+        }
+        String uname = body.username().trim().toLowerCase();
+        if (users.existsByUsernameIgnoreCase(uname)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Username already exists."));
+        }
+        var actor = (AdminSessionService.AdminSession) req.getAttribute("adminSession");
+
+        AdminUser u = new AdminUser();
+        u.setUsername(uname);
+        u.setFullName(body.fullName().trim());
+        u.setPhone(body.phone() != null ? body.phone().trim() : null);
+        u.setRole(role);
+        u.setPasswordHash(AdminSessionService.sha256Hex(body.password()));
+        u.setActive(true);
+        u.setCreatedBy(actor != null ? actor.username() : "SUPER_ADMIN");
+        AdminUser saved = users.save(u);
+
+        audit.log(req, "CREATE_USER", "STAFF_USER", saved.getId(),
+                "Created " + saved.getRole() + " account: " + saved.getFullName() + " (" + saved.getUsername() + ")");
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
+    }
+
+    @PutMapping("/users/{id}")
+    public ResponseEntity<?> updateUser(@PathVariable Long id, @Valid @RequestBody UpdateUserBody body, HttpServletRequest req) {
+        String role = body.role().trim().toUpperCase();
+        if (!VALID_ROLES.contains(role)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Invalid role: " + role));
+        }
+        var opt = users.findById(id);
+        if (opt.isEmpty()) return ResponseEntity.notFound().build();
+
+        AdminUser u = opt.get();
+        u.setFullName(body.fullName().trim());
+        u.setPhone(body.phone() != null ? body.phone().trim() : null);
+        u.setRole(role);
+        if (body.newPassword() != null && !body.newPassword().isBlank()) {
+            u.setPasswordHash(AdminSessionService.sha256Hex(body.newPassword()));
+        }
+        u.setUpdatedAt(LocalDateTime.now());
+        AdminUser saved = users.save(u);
+
+        audit.log(req, "UPDATE_USER", "STAFF_USER", saved.getId(),
+                "Updated staff user " + saved.getFullName() + " (" + saved.getRole() + ")");
+        return ResponseEntity.ok(saved);
+    }
+
+    @PatchMapping("/users/{id}/active")
+    public ResponseEntity<?> setUserActive(@PathVariable Long id, @RequestBody ActiveBody body, HttpServletRequest req) {
+        var actor = (AdminSessionService.AdminSession) req.getAttribute("adminSession");
+        if (actor != null && actor.userId().equals(id) && !body.active()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "You cannot deactivate your own SUPER_ADMIN account."));
+        }
+        var opt = users.findById(id);
+        if (opt.isEmpty()) return ResponseEntity.notFound().build();
+
+        AdminUser u = opt.get();
+        u.setActive(body.active());
+        u.setUpdatedAt(LocalDateTime.now());
+        AdminUser saved = users.save(u);
+
+        if (!body.active()) {
+            sessions.revokeByUserId(id);
+        }
+        audit.log(req, body.active() ? "ACTIVATE_USER" : "DEACTIVATE_USER", "STAFF_USER", saved.getId(),
+                (body.active() ? "Activated " : "Deactivated (inactive) ") + saved.getFullName() + " (" + saved.getRole() + ")");
+        return ResponseEntity.ok(saved);
+    }
+
+    @GetMapping("/activity-logs")
+    public Object activityLogs(
+            @RequestParam(required = false) String role,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) Long offset) {
+        if (limit == null && offset == null) {
+            return logs.findTop200ByOrderByCreatedAtDescIdDesc().stream()
+                    .filter(l -> role == null || role.isBlank() || "ALL".equalsIgnoreCase(role) || role.equalsIgnoreCase(l.getActorRole()))
+                    .filter(l -> entityType == null || entityType.isBlank() || "ALL".equalsIgnoreCase(entityType) || entityType.equalsIgnoreCase(l.getEntityType()))
+                    .toList();
+        }
+        Specification<ActivityLog> spec = (root, query, cb) -> {
+            List<Predicate> preds = new ArrayList<>();
+            if (role != null && !role.isBlank() && !"ALL".equalsIgnoreCase(role)) {
+                preds.add(cb.equal(cb.upper(root.get("actorRole")), role.trim().toUpperCase()));
+            }
+            if (entityType != null && !entityType.isBlank() && !"ALL".equalsIgnoreCase(entityType)) {
+                preds.add(cb.equal(cb.upper(root.get("entityType")), entityType.trim().toUpperCase()));
+            }
+            return cb.and(preds.toArray(new Predicate[0]));
+        };
+        var pageReq = OffsetLimitPageable.of(limit, offset, props, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        Page<ActivityLog> page = logs.findAll(spec, pageReq);
+        return PagedResult.from(page, pageReq.getPageSize(), pageReq.getOffset());
+    }
+
+    @GetMapping("/role-permissions")
+    public List<RolePermission> rolePermissions() {
+        return rolePermissions.findByActiveTrueOrderByRoleCodeAsc();
+    }
+
+    @PutMapping("/role-permissions/{roleCode}")
+    public ResponseEntity<?> updateRolePermission(
+            @PathVariable String roleCode,
+            @RequestBody RolePermission body,
+            HttpServletRequest req) {
+        String code = roleCode.trim().toUpperCase();
+        var opt = rolePermissions.findById(code);
+        if (opt.isEmpty()) return ResponseEntity.notFound().build();
+        RolePermission rp = opt.get();
+        if (body.getRoleTitle() != null && !body.getRoleTitle().isBlank()) rp.setRoleTitle(body.getRoleTitle().trim());
+        if (body.getWorkScope() != null) rp.setWorkScope(body.getWorkScope().trim());
+        if (body.getAllowedPages() != null && !"SUPER_ADMIN".equals(code)) rp.setAllowedPages(body.getAllowedPages().trim());
+        if (body.getAllowedActions() != null && !"SUPER_ADMIN".equals(code)) rp.setAllowedActions(body.getAllowedActions().trim());
+        RolePermission saved = rolePermissions.save(rp);
+        audit.log(req, "UPDATE_ROLE_PERMISSION", "ROLE_PERMISSION", null,
+                "Updated role " + code + " pages -> " + saved.getAllowedPages());
+        return ResponseEntity.ok(saved);
+    }
+}

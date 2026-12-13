@@ -1,0 +1,20 @@
+--liquibase formatted sql
+
+--changeset aarogyam:012-add-message-tracking-columns
+ALTER TABLE orders.booking
+  ADD COLUMN IF NOT EXISTS whatsapp_sent BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS whatsapp_sent_status VARCHAR(30),
+  ADD COLUMN IF NOT EXISTS whatsapp_sent_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS whatsapp_sent_by VARCHAR(100),
+  ADD COLUMN IF NOT EXISTS sms_sent BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS sms_sent_status VARCHAR(30),
+  ADD COLUMN IF NOT EXISTS sms_sent_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS sms_sent_by VARCHAR(100);
+
+ALTER TABLE orders.customer_notification
+  ADD COLUMN IF NOT EXISTS whatsapp_sent BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS whatsapp_sent_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS whatsapp_sent_by VARCHAR(100),
+  ADD COLUMN IF NOT EXISTS sms_sent BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS sms_sent_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS sms_sent_by VARCHAR(100);

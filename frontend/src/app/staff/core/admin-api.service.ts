@@ -1,0 +1,356 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { Observable, tap } from 'rxjs';
+import { ADMIN_REST_URLS } from '../../core/rest.url';
+import { ADMIN_CONSTANTS } from '../../core/constant';
+
+export type StaffRole = 'SUPER_ADMIN' | 'ADMIN' | 'PHLEBOTOMIST' | 'LAB_TECHNICIAN' | 'PATHOLOGIST';
+
+export interface AdminUserSession {
+  userId: number;
+  token: string;
+  username: string;
+  fullName: string;
+  role: StaffRole;
+  roleTitle?: string;
+  workScope?: string;
+  allowedPages?: string[];
+  allowedActions?: string[];
+}
+
+export interface LookupOption {
+  id: number;
+  lookupGroup: string;
+  optionCode: string;
+  optionLabel: string;
+  extraValue?: string | null;
+  displayOrder: number;
+}
+
+export interface PagedResult<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+  summary?: Record<string, any>;
+}
+
+@Injectable({ providedIn: 'root' })
+export class AdminApiService {
+  private http = inject(HttpClient);
+
+  session = signal<AdminUserSession | null>(this.loadSession());
+  lookups = signal<Record<string, LookupOption[]>>({});
+
+  role = computed(() => (this.session()?.role || '').toUpperCase());
+  isSuperAdmin = computed(() => this.role() === 'SUPER_ADMIN');
+  isAdminOrSuper = computed(() => this.role() === 'SUPER_ADMIN' || this.role() === 'ADMIN');
+
+  constructor() {
+    if (this.session()?.token) this.loadLookups();
+  }
+
+  hasRole(...roles: string[]): boolean {
+    return roles.includes(this.role());
+  }
+
+  hasPage(pageKey: string): boolean {
+    const pages = this.session()?.allowedPages;
+    if (pages && pages.length > 0) return pages.includes(pageKey);
+    return this.role() === 'SUPER_ADMIN';
+  }
+
+  hasAction(actionKey: string): boolean {
+    const actions = this.session()?.allowedActions;
+    if (actions && actions.length > 0) return actions.includes(actionKey);
+    return this.role() === 'SUPER_ADMIN';
+  }
+
+  lookupList(group: string): LookupOption[] {
+    return this.lookups()[group] || [];
+  }
+
+  lookupLabel(group: string, code: string): string {
+    return this.lookupList(group).find(o => o.optionCode === code)?.optionLabel || code;
+  }
+
+  lookupExtra(group: string, code: string): string {
+    return this.lookupList(group).find(o => o.optionCode === code)?.extraValue || '';
+  }
+
+  buildCustomerAlertMessage(b: any): string {
+    if (b.message) return b.message;
+    if (b.latestAlertMessage && b.latestAlertStatus === b.status) return b.latestAlertMessage;
+    const tpl = this.lookupExtra('BOOKING_STATUS', b.status) ||
+      'Booking #{bookingId} update for {patientName}: Status is {status}.';
+    return tpl
+      .replace('{bookingId}', String(b.bookingId ?? b.id))
+      .replace('{patientName}', b.patientName || '')
+      .replace('{items}', b.itemsSummary || '')
+      .replace('{date}', b.preferredDate || '')
+      .replace('{slot}', b.timeSlot || '')
+      .replace('{phone}', '')
+      .replace('{status}', this.lookupLabel('BOOKING_STATUS', b.status));
+  }
+
+  whatsappCustomerUrl(b: any): string {
+    const phone = ADMIN_CONSTANTS.COUNTRY_CODE + String(b.phone || '').replace(/\D/g, '');
+    const msg = encodeURIComponent(this.buildCustomerAlertMessage(b));
+    return `${ADMIN_CONSTANTS.WHATSAPP_BASE}${phone}?text=${msg}`;
+  }
+
+  smsCustomerUrl(b: any): string {
+    const phone = '+' + ADMIN_CONSTANTS.COUNTRY_CODE + String(b.phone || '').replace(/\D/g, '');
+    const msg = encodeURIComponent(this.buildCustomerAlertMessage(b));
+    return `sms:${phone}?body=${msg}`;
+  }
+
+  private headers(): HttpHeaders {
+    const token = this.session()?.token || '';
+    return new HttpHeaders({ 'X-Admin-Token': token });
+  }
+
+  private get<T>(url: string, params?: HttpParams): Observable<T> {
+    return this.http.get<T>(url, { headers: this.headers(), params });
+  }
+  private post<T>(url: string, body: unknown): Observable<T> {
+    return this.http.post<T>(url, body, { headers: this.headers() });
+  }
+  private put<T>(url: string, body: unknown): Observable<T> {
+    return this.http.put<T>(url, body, { headers: this.headers() });
+  }
+  private patch<T>(url: string, body: unknown): Observable<T> {
+    return this.http.patch<T>(url, body, { headers: this.headers() });
+  }
+  private del<T>(url: string): Observable<T> {
+    return this.http.delete<T>(url, { headers: this.headers() });
+  }
+
+  login(username: string, password: string): Observable<AdminUserSession> {
+    return this.http.post<AdminUserSession>(ADMIN_REST_URLS.AUTH_LOGIN, { username, password }).pipe(
+      tap(res => {
+        this.session.set(res);
+        localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN, res.token);
+        localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER, JSON.stringify(res));
+        this.loadLookups();
+      })
+    );
+  }
+
+  logout() {
+    const token = this.session()?.token;
+    if (token) {
+      this.http.post(ADMIN_REST_URLS.AUTH_LOGOUT, {}, { headers: this.headers() }).subscribe({ error: () => {} });
+    }
+    this.session.set(null);
+    localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN);
+    localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER);
+  }
+
+  verifySession(onExpired?: () => void) {
+    if (!this.session()?.token) { onExpired?.(); return; }
+    this.get<Partial<AdminUserSession>>(ADMIN_REST_URLS.AUTH_ME).subscribe({
+      next: me => {
+        const cur = this.session();
+        if (cur && me) {
+          if (Object.keys(this.lookups()).length === 0) this.loadLookups();
+          const merged: AdminUserSession = { ...cur, ...me };
+          this.session.set(merged);
+          localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER, JSON.stringify(merged));
+        }
+      },
+      error: () => { this.logout(); onExpired?.(); }
+    });
+  }
+
+  loadLookups() {
+    this.get<Record<string, LookupOption[]>>(ADMIN_REST_URLS.LOOKUPS).subscribe({
+      next: res => this.lookups.set(res || {}),
+      error: () => {}
+    });
+  }
+
+  overview(period = 'ALL', visitType = 'ALL'): Observable<any> {
+    const params = new HttpParams().set('period', period).set('visitType', visitType);
+    return this.get(ADMIN_REST_URLS.OVERVIEW, params);
+  }
+
+  staffOptions(): Observable<any[]> { return this.get(ADMIN_REST_URLS.STAFF_OPTIONS); }
+  users(role = 'ALL', status = 'ALL'): Observable<any[]> {
+    const params = new HttpParams().set('role', role).set('status', status);
+    return this.get(ADMIN_REST_URLS.USERS, params);
+  }
+  usersPage(limit: number, offset: number, role = 'ALL', status = 'ALL'): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset).set('role', role).set('status', status);
+    return this.get(ADMIN_REST_URLS.USERS, params);
+  }
+  createUser(u: any): Observable<any> { return this.post(ADMIN_REST_URLS.USERS, u); }
+  updateUser(id: number, u: any): Observable<any> { return this.put(`${ADMIN_REST_URLS.USERS}/${id}`, u); }
+  setUserActive(id: number, active: boolean): Observable<any> { return this.patch(`${ADMIN_REST_URLS.USERS}/${id}/active`, { active }); }
+  rolePermissions(): Observable<any[]> { return this.get(ADMIN_REST_URLS.ROLE_PERMISSIONS); }
+  updateRolePermission(roleCode: string, body: any): Observable<any> {
+    return this.put(`${ADMIN_REST_URLS.ROLE_PERMISSIONS}/${roleCode}`, body);
+  }
+  activityLogs(role = 'ALL', entityType = 'ALL'): Observable<any[]> {
+    const params = new HttpParams().set('role', role).set('entityType', entityType);
+    return this.get(ADMIN_REST_URLS.ACTIVITY_LOGS, params);
+  }
+  activityLogsPage(limit: number, offset: number, role = 'ALL', entityType = 'ALL'): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset).set('role', role).set('entityType', entityType);
+    return this.get(ADMIN_REST_URLS.ACTIVITY_LOGS, params);
+  }
+
+  bookings(): Observable<any[]> { return this.get(ADMIN_REST_URLS.BOOKINGS); }
+  bookingsPage(limit: number, offset: number, status = 'ALL', messageFilter = 'ALL', q = ''): Observable<PagedResult<any>> {
+    let params = new HttpParams().set('limit', limit).set('offset', offset).set('status', status).set('messageFilter', messageFilter);
+    if (q.trim()) params = params.set('q', q.trim());
+    return this.get(ADMIN_REST_URLS.BOOKINGS, params);
+  }
+  assignBooking(id: number, body: { phlebotomistId?: number; technicianId?: number; pathologistId?: number }): Observable<any> {
+    return this.patch(`${ADMIN_REST_URLS.BOOKINGS}/${id}/assign`, body);
+  }
+  updateBookingStatus(id: number, status: string, notes?: string): Observable<any> {
+    return this.patch(`${ADMIN_REST_URLS.BOOKINGS}/${id}/status`, { status, notes });
+  }
+  deleteBooking(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.BOOKINGS}/${id}`); }
+  markBookingMessageSent(id: number, channel: 'WHATSAPP' | 'SMS', sent = true): Observable<any> {
+    return this.post(`${ADMIN_REST_URLS.BOOKINGS}/${id}/message-sent`, { channel, sent });
+  }
+  retryBookingAutoSend(id: number): Observable<any> {
+    return this.post(`${ADMIN_REST_URLS.BOOKINGS}/${id}/auto-retry`, {});
+  }
+  customerNotifications(): Observable<any[]> { return this.get(ADMIN_REST_URLS.NOTIFICATIONS); }
+  customerNotificationsPage(limit: number, offset: number, channel = 'ALL', q = ''): Observable<PagedResult<any>> {
+    let params = new HttpParams().set('limit', limit).set('offset', offset).set('channel', channel);
+    if (q.trim()) params = params.set('q', q.trim());
+    return this.get(ADMIN_REST_URLS.NOTIFICATIONS, params);
+  }
+  markNotificationChannelSent(id: number, channel: 'WHATSAPP' | 'SMS', sent = true): Observable<any> {
+    return this.post(`${ADMIN_REST_URLS.NOTIFICATIONS}/${id}/channel-sent`, { channel, sent });
+  }
+  retryNotificationAutoSend(id: number): Observable<any> {
+    return this.post(`${ADMIN_REST_URLS.NOTIFICATIONS}/${id}/auto-retry`, {});
+  }
+  getMessagingConfig(): Observable<any> { return this.get(ADMIN_REST_URLS.MESSAGING_CONFIG); }
+  saveMessagingConfig(cfg: any): Observable<any> { return this.put(ADMIN_REST_URLS.MESSAGING_CONFIG, cfg); }
+  testMessagingConfig(phone: string, message?: string): Observable<any> {
+    return this.post(ADMIN_REST_URLS.MESSAGING_CONFIG_TEST, { phone, message });
+  }
+
+  prescriptions(): Observable<any[]> { return this.get(ADMIN_REST_URLS.PRESCRIPTIONS); }
+  prescriptionsPage(limit: number, offset: number): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset);
+    return this.get(ADMIN_REST_URLS.PRESCRIPTIONS, params);
+  }
+  prescriptionFileUrl(id: number): string {
+    return `${ADMIN_REST_URLS.PRESCRIPTIONS}/${id}/file?token=${encodeURIComponent(this.session()?.token || '')}`;
+  }
+  updatePrescriptionStatus(id: number, status: string, notes?: string): Observable<any> {
+    return this.patch(`${ADMIN_REST_URLS.PRESCRIPTIONS}/${id}/status`, { status, notes });
+  }
+  deletePrescription(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.PRESCRIPTIONS}/${id}`); }
+
+  inquiries(): Observable<any[]> { return this.get(ADMIN_REST_URLS.INQUIRIES); }
+  inquiriesPage(limit: number, offset: number): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset);
+    return this.get(ADMIN_REST_URLS.INQUIRIES, params);
+  }
+  updateInquiryStatus(id: number, status: string): Observable<any> { return this.patch(`${ADMIN_REST_URLS.INQUIRIES}/${id}/status`, { status }); }
+  deleteInquiry(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.INQUIRIES}/${id}`); }
+
+  packages(): Observable<any[]> { return this.get(ADMIN_REST_URLS.PACKAGES); }
+  packagesPage(limit: number, offset: number, category = 'ALL'): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset).set('category', category);
+    return this.get(ADMIN_REST_URLS.PACKAGES, params);
+  }
+  savePackage(p: any): Observable<any> { return p.id ? this.put(`${ADMIN_REST_URLS.PACKAGES}/${p.id}`, p) : this.post(ADMIN_REST_URLS.PACKAGES, p); }
+  deletePackage(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.PACKAGES}/${id}`); }
+
+  tests(): Observable<any[]> { return this.get(ADMIN_REST_URLS.TESTS); }
+  testsPage(limit: number, offset: number, category = 'ALL'): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset).set('category', category);
+    return this.get(ADMIN_REST_URLS.TESTS, params);
+  }
+  saveTest(t: any): Observable<any> { return t.id ? this.put(`${ADMIN_REST_URLS.TESTS}/${t.id}`, t) : this.post(ADMIN_REST_URLS.TESTS, t); }
+  deleteTest(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.TESTS}/${id}`); }
+
+  categories(type = 'ALL'): Observable<any[]> {
+    const params = new HttpParams().set('type', type);
+    return this.get(ADMIN_REST_URLS.CATEGORIES, params);
+  }
+  categoriesPage(limit: number, offset: number, type = 'ALL'): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset).set('type', type);
+    return this.get(ADMIN_REST_URLS.CATEGORIES, params);
+  }
+  saveCategory(c: any): Observable<any> {
+    return c.id ? this.put(`${ADMIN_REST_URLS.CATEGORIES}/${c.id}`, c) : this.post(ADMIN_REST_URLS.CATEGORIES, c);
+  }
+  deleteCategory(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CATEGORIES}/${id}`); }
+
+  offers(): Observable<any[]> { return this.get(ADMIN_REST_URLS.OFFERS); }
+  offersPage(limit: number, offset: number): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset);
+    return this.get(ADMIN_REST_URLS.OFFERS, params);
+  }
+  saveOffer(o: any): Observable<any> { return o.id ? this.put(`${ADMIN_REST_URLS.OFFERS}/${o.id}`, o) : this.post(ADMIN_REST_URLS.OFFERS, o); }
+  deleteOffer(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.OFFERS}/${id}`); }
+
+  settings(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_SETTINGS); }
+  saveSettings(items: any[]): Observable<any[]> { return this.put(ADMIN_REST_URLS.CMS_SETTINGS, items); }
+
+  navLinks(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_NAV_LINKS); }
+  saveNavLink(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_NAV_LINKS}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_NAV_LINKS, item); }
+  deleteNavLink(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_NAV_LINKS}/${id}`); }
+
+  homeSections(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_HOME_SECTIONS); }
+  saveHomeSection(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_HOME_SECTIONS}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_HOME_SECTIONS, item); }
+  reorderHomeSections(orderList: { id: number; displayOrder: number }[]): Observable<any[]> {
+    return this.post(ADMIN_REST_URLS.CMS_HOME_SECTIONS_REORDER, orderList);
+  }
+
+  heroSlides(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_HERO_SLIDES); }
+  saveHeroSlide(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_HERO_SLIDES}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_HERO_SLIDES, item); }
+  deleteHeroSlide(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_HERO_SLIDES}/${id}`); }
+  uploadHeroSlideImage(id: number, file: File): Observable<any> {
+    const fd = new FormData();
+    fd.append('file', file);
+    return this.http.post(`${ADMIN_REST_URLS.CMS_HERO_SLIDES}/${id}/image`, fd, { headers: this.headers() });
+  }
+  deleteHeroSlideImage(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_HERO_SLIDES}/${id}/image`); }
+
+  metrics(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_METRICS); }
+  saveMetric(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_METRICS}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_METRICS, item); }
+  deleteMetric(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_METRICS}/${id}`); }
+
+  steps(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_WORKFLOW_STEPS); }
+  saveStep(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_WORKFLOW_STEPS}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_WORKFLOW_STEPS, item); }
+  deleteStep(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_WORKFLOW_STEPS}/${id}`); }
+
+  advantages(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_ADVANTAGES); }
+  saveAdvantage(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_ADVANTAGES}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_ADVANTAGES, item); }
+  deleteAdvantage(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_ADVANTAGES}/${id}`); }
+
+  faqs(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_FAQS); }
+  saveFaq(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_FAQS}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_FAQS, item); }
+  deleteFaq(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_FAQS}/${id}`); }
+
+  partnerModels(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_PARTNER_MODELS); }
+  savePartnerModel(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_PARTNER_MODELS}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_PARTNER_MODELS, item); }
+  deletePartnerModel(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_PARTNER_MODELS}/${id}`); }
+
+  cities(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_CITIES); }
+  saveCity(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_CITIES}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_CITIES, item); }
+  deleteCity(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_CITIES}/${id}`); }
+
+  slots(): Observable<any[]> { return this.get(ADMIN_REST_URLS.CMS_SLOTS); }
+  saveSlot(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_SLOTS}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_SLOTS, item); }
+  deleteSlot(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_SLOTS}/${id}`); }
+
+  private loadSession(): AdminUserSession | null {
+    try {
+      const raw = localStorage.getItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+}
