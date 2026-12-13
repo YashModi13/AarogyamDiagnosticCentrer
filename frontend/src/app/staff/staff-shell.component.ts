@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AdminApiService } from './core/admin-api.service';
 
@@ -138,13 +138,45 @@ import { AdminApiService } from './core/admin-api.service';
     }
   `]
 })
-export class StaffShellComponent implements OnInit {
+export class StaffShellComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   api = inject(AdminApiService);
   sidebarOpen = signal(false);
+  private expiryTimer: any;
+  private onWindowFocus = () => {
+    if (this.api.session()?.token) {
+      this.api.verifySession(() => this.router.navigate(['/staff/login'], { queryParams: { reason: 'session_expired' } }));
+    }
+  };
 
   ngOnInit() {
-    this.api.verifySession(() => this.router.navigateByUrl('/staff/login'));
+    this.api.verifySession(() => this.router.navigate(['/staff/login'], { queryParams: { reason: 'session_expired' } }));
+    this.scheduleExpiryLogout();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', this.onWindowFocus);
+    }
+  }
+
+  ngOnDestroy() {
+    if (this.expiryTimer) clearTimeout(this.expiryTimer);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('focus', this.onWindowFocus);
+    }
+  }
+
+  private scheduleExpiryLogout() {
+    const remaining = this.api.remainingSessionMs();
+    if (remaining === null) return;
+    if (remaining <= 0) {
+      this.api.clearLocalSession();
+      this.router.navigate(['/staff/login'], { queryParams: { reason: 'session_expired' } });
+      return;
+    }
+    const maxTimeout = 2_147_483_647;
+    this.expiryTimer = setTimeout(() => {
+      this.api.clearLocalSession();
+      this.router.navigate(['/staff/login'], { queryParams: { reason: 'session_expired' } });
+    }, Math.min(remaining, maxTimeout));
   }
 
   roleTitle(): string {

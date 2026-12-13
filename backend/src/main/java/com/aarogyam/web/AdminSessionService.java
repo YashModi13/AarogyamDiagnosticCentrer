@@ -20,7 +20,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Stateless HS256 JWT token service for Staff/Admin APIs (/api/admin/**).
- * Public website APIs do not go through this validation and work without a token.
+ * Verifies DB active flag + tokenVersion so changing username/password or deactivating
+ * a user immediately invalidates all previously active sessions.
  */
 @Service
 public class AdminSessionService {
@@ -34,7 +35,6 @@ public class AdminSessionService {
     private final AdminUserRepository users;
     private final ObjectMapper mapper;
     private final Map<String, Long> revokedJtis = new ConcurrentHashMap<>();
-    private final Map<Long, Long> userRevokedBeforeEpochSec = new ConcurrentHashMap<>();
 
     public AdminSessionService(AppProperties props, AdminUserRepository users, ObjectMapper mapper) {
         this.props = props;
@@ -56,13 +56,14 @@ public class AdminSessionService {
 
     public String createSession(AdminUser user) {
         long now = Instant.now().getEpochSecond();
-        long ttl = props.getSessionTtlSeconds() > 0 ? props.getSessionTtlSeconds() : 43200L;
+        long ttl = props.effectiveSessionTtlSeconds();
         long exp = now + ttl;
 
         Map<String, Object> header = Map.of("alg", "HS256", "typ", "JWT");
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("sub", user.getUsername());
         payload.put("uid", user.getId());
+        payload.put("ver", user.getTokenVersion());
         payload.put("name", user.getFullName());
         payload.put("role", user.getRole());
         payload.put("jti", UUID.randomUUID().toString());
@@ -102,25 +103,26 @@ public class AdminSessionService {
 
             long now = Instant.now().getEpochSecond();
             long exp = asLong(claims.get("exp"));
-            long iat = asLong(claims.get("iat"));
             if (exp <= now) return Optional.empty();
 
             String jti = claims.get("jti") != null ? String.valueOf(claims.get("jti")) : "";
-            if (!jti.isEmpty()) {
-                Long revExp = revokedJtis.get(jti);
-                if (revExp != null) return Optional.empty();
+            if (!jti.isEmpty() && revokedJtis.containsKey(jti)) {
+                return Optional.empty();
             }
 
             long userId = asLong(claims.get("uid"));
-            if (userId <= 0) return Optional.empty();
-            Long revokedBefore = userRevokedBeforeEpochSec.get(userId);
-            if (revokedBefore != null && iat <= revokedBefore) {
-                return Optional.empty();
-            }
+            long tokenVer = asLong(claims.get("ver"));
+            String sub = claims.get("sub") != null ? String.valueOf(claims.get("sub")) : "";
+            if (userId <= 0 || tokenVer <= 0) return Optional.empty();
 
             Optional<AdminUser> userOpt = users.findById(userId).filter(AdminUser::isActive);
             if (userOpt.isEmpty()) return Optional.empty();
             AdminUser u = userOpt.get();
+
+            // Immediately reject old active sessions if username/password changed or account deactivated
+            if (tokenVer != u.getTokenVersion() || !sub.equalsIgnoreCase(u.getUsername())) {
+                return Optional.empty();
+            }
 
             return Optional.of(new AdminSession(
                     u.getId(),
@@ -157,9 +159,11 @@ public class AdminSessionService {
     }
 
     public void revokeByUserId(Long userId) {
-        if (userId != null) {
-            userRevokedBeforeEpochSec.put(userId, Instant.now().getEpochSecond());
-        }
+        if (userId == null) return;
+        users.findById(userId).ifPresent(u -> {
+            u.bumpTokenVersion();
+            users.save(u);
+        });
     }
 
     private byte[] hmacSha256(String data) throws Exception {

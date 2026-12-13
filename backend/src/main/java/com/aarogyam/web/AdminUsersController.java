@@ -36,6 +36,7 @@ public class AdminUsersController {
             @NotBlank String password) {}
 
     public record UpdateUserBody(
+            String username,
             @NotBlank String fullName,
             String phone,
             @NotBlank String role,
@@ -105,7 +106,11 @@ public class AdminUsersController {
         if (!VALID_ROLES.contains(role)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Invalid role: " + role));
         }
-        String uname = body.username().trim().toLowerCase();
+        String uname = AdminAuthController.cleanText(body.username()).toLowerCase();
+        String rawPass = AdminAuthController.cleanText(body.password());
+        if (uname.isEmpty() || rawPass.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Username and password cannot be blank."));
+        }
         if (users.existsByUsernameIgnoreCase(uname)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Username already exists."));
         }
@@ -113,10 +118,10 @@ public class AdminUsersController {
 
         AdminUser u = new AdminUser();
         u.setUsername(uname);
-        u.setFullName(body.fullName().trim());
-        u.setPhone(body.phone() != null ? body.phone().trim() : null);
+        u.setFullName(AdminAuthController.cleanText(body.fullName()));
+        u.setPhone(body.phone() != null ? AdminAuthController.cleanText(body.phone()) : null);
         u.setRole(role);
-        u.setPasswordHash(AdminSessionService.sha256Hex(body.password()));
+        u.setPasswordHash(AdminSessionService.sha256Hex(rawPass));
         u.setActive(true);
         u.setCreatedBy(actor != null ? actor.username() : "SUPER_ADMIN");
         AdminUser saved = users.save(u);
@@ -136,17 +141,35 @@ public class AdminUsersController {
         if (opt.isEmpty()) return ResponseEntity.notFound().build();
 
         AdminUser u = opt.get();
-        u.setFullName(body.fullName().trim());
-        u.setPhone(body.phone() != null ? body.phone().trim() : null);
+        boolean credsChanged = false;
+        if (body.username() != null && !body.username().isBlank()) {
+            String uname = AdminAuthController.cleanText(body.username()).toLowerCase();
+            if (!uname.equalsIgnoreCase(u.getUsername())) {
+                if (users.existsByUsernameIgnoreCase(uname)) {
+                    return ResponseEntity.status(HttpStatus.CONFLICT)
+                            .body(Map.of("message", "Username / Email already exists."));
+                }
+                u.setUsername(uname);
+                credsChanged = true;
+            }
+        }
+        u.setFullName(AdminAuthController.cleanText(body.fullName()));
+        u.setPhone(body.phone() != null ? AdminAuthController.cleanText(body.phone()) : null);
         u.setRole(role);
-        if (body.newPassword() != null && !body.newPassword().isBlank()) {
-            u.setPasswordHash(AdminSessionService.sha256Hex(body.newPassword()));
+        String cleanNewPass = AdminAuthController.cleanText(body.newPassword());
+        if (!cleanNewPass.isEmpty()) {
+            u.setPasswordHash(AdminSessionService.sha256Hex(cleanNewPass));
+            credsChanged = true;
+        }
+        if (credsChanged) {
+            u.bumpTokenVersion();
         }
         u.setUpdatedAt(LocalDateTime.now());
         AdminUser saved = users.save(u);
 
         audit.log(req, "UPDATE_USER", "STAFF_USER", saved.getId(),
-                "Updated staff user " + saved.getFullName() + " (" + saved.getRole() + ")");
+                "Updated staff user " + saved.getFullName() + " (" + saved.getUsername() + " / " + saved.getRole() + ")"
+                        + (credsChanged ? " [active sessions deactivated]" : ""));
         return ResponseEntity.ok(saved);
     }
 

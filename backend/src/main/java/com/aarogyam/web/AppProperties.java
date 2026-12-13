@@ -11,7 +11,8 @@ public class AppProperties {
     private final EnvTarget dns = new EnvTarget();
 
     private String corsOrigin;
-    private long sessionTtlSeconds;
+    private long sessionExpireHours = 10;
+    private long sessionTtlSeconds = 0;
     private String jwtSecret;
     private String whatsappCountryCode;
     private String defaultTimeSlot;
@@ -51,8 +52,14 @@ public class AppProperties {
 
     public String getCorsOrigin() { return corsOrigin; }
     public void setCorsOrigin(String v) { this.corsOrigin = v; }
+    public long getSessionExpireHours() { return sessionExpireHours; }
+    public void setSessionExpireHours(long v) { this.sessionExpireHours = v; }
     public long getSessionTtlSeconds() { return sessionTtlSeconds; }
     public void setSessionTtlSeconds(long v) { this.sessionTtlSeconds = v; }
+    public long effectiveSessionTtlSeconds() {
+        if (sessionTtlSeconds > 0) return sessionTtlSeconds;
+        return (sessionExpireHours > 0 ? sessionExpireHours : 10L) * 3600L;
+    }
     public String getJwtSecret() { return jwtSecret; }
     public void setJwtSecret(String v) { this.jwtSecret = v; }
     public String getWhatsappCountryCode() { return whatsappCountryCode; }

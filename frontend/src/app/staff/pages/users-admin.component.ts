@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { AdminApiService } from '../core/admin-api.service';
 import { ADMIN_CONSTANTS } from '../../core/constant';
 import { PageEvent, PaginatorComponent } from '../core/paginator.component';
@@ -17,7 +18,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
       <div class="page-head">
         <div>
           <h2>Staff Users &amp; Role Management (SUPER_ADMIN Only)</h2>
-          <p class="muted">Add, edit, and activate/deactivate Phlebotomist, Lab Technician, Pathologist, Admin &amp; Super Admin accounts</p>
+          <p class="muted">Add, edit username/password, copy access details &amp; send on WhatsApp to staff</p>
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <select [(ngModel)]="roleFilter" (ngModelChange)="onFilterChange()" style="width:auto">
@@ -32,6 +33,29 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
           <button type="button" class="btn btn-coral" (click)="openNew()">+ Add Staff User</button>
         </div>
       </div>
+
+      @if (savedShare(); as share) {
+        <div class="card" style="margin-bottom:16px;border:1px solid #86EFAC;background:#F0FDF4;padding:14px 16px">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+            <div style="flex:1;min-width:260px">
+              <strong style="color:#166534">Saved {{ share.fullName }} ({{ share.username }})</strong>
+              <p class="muted" style="font-size:.82rem;margin:2px 0 8px">
+                Copy full login info or send it directly to {{ share.phone || 'staff WhatsApp' }}:
+              </p>
+              <pre style="margin:0;padding:10px;background:#fff;border:1px solid #BBF7D0;border-radius:8px;font-size:.79rem;white-space:pre-wrap;font-family:inherit;color:#0F172A">{{ share.text }}</pre>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn btn-outline btn-sm" (click)="copyShare(share.text, 'banner')">
+                {{ copiedKey() === 'banner' ? '✓ Copied!' : '📋 Copy Full Info' }}
+              </button>
+              <a class="btn btn-primary btn-sm" [href]="whatsappUrl(share.phone, share.text)" target="_blank" rel="noopener">
+                💬 Send on WhatsApp
+              </a>
+              <button type="button" class="btn btn-outline btn-sm" (click)="savedShare.set(null)">✕</button>
+            </div>
+          </div>
+        </div>
+      }
 
       <div class="card table-wrap">
         <table class="data-table">
@@ -63,6 +87,25 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                 <td class="muted">{{ u.createdBy || 'SYSTEM' }}</td>
                 <td style="white-space:nowrap">
                   <button type="button" class="btn btn-outline btn-sm" (click)="openEdit(u)">Edit</button>
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    style="margin-left:6px"
+                    (click)="copyShare(buildShareText(u), 'row-' + u.id)"
+                    title="Copy portal & login details"
+                  >
+                    {{ copiedKey() === 'row-' + u.id ? '✓ Copied' : '📋 Copy' }}
+                  </button>
+                  <a
+                    class="btn btn-primary btn-sm"
+                    style="margin-left:6px"
+                    [href]="whatsappUrl(u.phone, buildShareText(u))"
+                    target="_blank"
+                    rel="noopener"
+                    title="Send portal details directly to staff WhatsApp"
+                  >
+                    💬 WhatsApp
+                  </a>
                   @if (u.id !== api.session()?.userId) {
                     <button
                       type="button"
@@ -182,23 +225,48 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
               </div>
               <div>
                 <label>Username / Email *</label>
-                <input [(ngModel)]="editing()!.username" [disabled]="!!editing()!.id" placeholder="staff@aarogyamdiagnostics.in" />
+                <input [(ngModel)]="editing()!.username" placeholder="staff@aarogyamdiagnostics.in" />
               </div>
               <div>
-                <label>Phone</label>
+                <label>Phone (WhatsApp)</label>
                 <input [(ngModel)]="editing()!.phone" placeholder="+91 98..." />
               </div>
               <div class="full-col">
                 <label>{{ editing()!.id ? 'Reset Password (leave blank to keep current)' : 'Password *' }}</label>
-                <input [(ngModel)]="editing()!.password" type="password" placeholder="Enter password" />
+                <div style="display:flex;gap:8px">
+                  <input
+                    [(ngModel)]="editing()!.password"
+                    [type]="showPassword() ? 'text' : 'password'"
+                    placeholder="Enter password"
+                    style="flex:1"
+                  />
+                  <button type="button" class="btn btn-outline btn-sm" (click)="showPassword.set(!showPassword())">
+                    {{ showPassword() ? 'Hide' : 'Show' }}
+                  </button>
+                </div>
               </div>
             </div>
             @if (formError()) {
               <div style="color:#b91c1c;font-size:.84rem;font-weight:600;margin-top:10px">{{ formError() }}</div>
             }
-            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
-              <button type="button" class="btn btn-outline" (click)="editing.set(null)">Cancel</button>
-              <button type="button" class="btn btn-primary" (click)="save()">Save Staff User</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px;flex-wrap:wrap">
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-outline btn-sm" (click)="copyShare(buildShareText(editing()!, editing()!.password), 'modal')">
+                  {{ copiedKey() === 'modal' ? '✓ Copied!' : '📋 Copy Info' }}
+                </button>
+                <a
+                  class="btn btn-outline btn-sm"
+                  [href]="whatsappUrl(editing()!.phone, buildShareText(editing()!, editing()!.password))"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  💬 Send WhatsApp
+                </a>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button type="button" class="btn btn-outline" (click)="editing.set(null)">Cancel</button>
+                <button type="button" class="btn btn-primary" (click)="save()">Save Staff User</button>
+              </div>
             </div>
           </div>
         </div>
@@ -208,6 +276,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
 })
 export class UsersAdminComponent implements OnInit {
   api = inject(AdminApiService);
+  private router = inject(Router);
   list = signal<any[]>([]);
   rolePerms = signal<any[]>([]);
   total = signal(0);
@@ -218,6 +287,9 @@ export class UsersAdminComponent implements OnInit {
   editing = signal<any | null>(null);
   editingPerm = signal<any | null>(null);
   formError = signal('');
+  showPassword = signal(false);
+  copiedKey = signal('');
+  savedShare = signal<{ fullName: string; username: string; phone: string; text: string } | null>(null);
 
   allPageKeys = [
     'OVERVIEW', 'BOOKINGS', 'MESSAGES', 'PRESCRIPTIONS', 'INQUIRIES',
@@ -243,29 +315,117 @@ export class UsersAdminComponent implements OnInit {
 
   openNew() {
     this.formError.set('');
+    this.showPassword.set(false);
     this.editing.set({ username: '', fullName: '', phone: '', role: 'PHLEBOTOMIST', password: '' });
   }
 
   openEdit(u: any) {
     this.formError.set('');
-    this.editing.set({ id: u.id, username: u.username, fullName: u.fullName, phone: u.phone || '', role: u.role, password: '' });
+    this.showPassword.set(false);
+    this.editing.set({ id: u.id, originalUsername: u.username, username: u.username, fullName: u.fullName, phone: u.phone || '', role: u.role, password: '' });
   }
 
   save() {
     const e = this.editing();
-    if (!e.fullName?.trim()) { this.formError.set('Full name is required.'); return; }
-    if (!e.id && (!e.username?.trim() || !e.password?.trim())) {
-      this.formError.set('Username and password are required for new staff users.');
+    if (!e.fullName?.trim() || !e.username?.trim()) {
+      this.formError.set('Full name and Username / Email are required.');
       return;
     }
+    if (!e.id && !e.password?.trim()) {
+      this.formError.set('Password is required for new staff users.');
+      return;
+    }
+    const newUsername = e.username.trim().toLowerCase();
+    const enteredPassword = (e.password || '').trim();
+    const selfCredsChanged = !!e.id &&
+      e.id === this.api.session()?.userId &&
+      (enteredPassword.length > 0 || newUsername !== String(e.originalUsername || '').trim().toLowerCase());
+
     const obs = e.id
-      ? this.api.updateUser(e.id, { fullName: e.fullName, phone: e.phone, role: e.role, newPassword: e.password })
-      : this.api.createUser({ username: e.username, fullName: e.fullName, phone: e.phone, role: e.role, password: e.password });
+      ? this.api.updateUser(e.id, {
+          username: e.username.trim(),
+          fullName: e.fullName.trim(),
+          phone: e.phone,
+          role: e.role,
+          newPassword: enteredPassword
+        })
+      : this.api.createUser({
+          username: e.username.trim(),
+          fullName: e.fullName.trim(),
+          phone: e.phone,
+          role: e.role,
+          password: enteredPassword
+        });
 
     obs.subscribe({
-      next: () => { this.editing.set(null); this.load(); },
+      next: saved => {
+        const shareText = this.buildShareText(saved, enteredPassword);
+        if (selfCredsChanged) {
+          this.editing.set(null);
+          this.api.clearLocalSession();
+          this.router.navigate(['/staff/login'], { queryParams: { reason: 'credentials_updated' } });
+          return;
+        }
+        this.savedShare.set({
+          fullName: saved.fullName,
+          username: saved.username,
+          phone: saved.phone || '',
+          text: shareText
+        });
+        if (saved.id === this.api.session()?.userId) {
+          this.api.verifySession();
+        }
+        this.editing.set(null);
+        this.load();
+      },
       error: err => this.formError.set(err?.error?.message || 'Could not save user.')
     });
+  }
+
+  buildShareText(u: any, plainPassword?: string): string {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const loginUrl = `${origin}/staff/login`;
+    const roleLabel = this.api.lookupLabel('STAFF_ROLE', u.role);
+    const lines = [
+      '*Aarogyam Diagnostic Centre — Staff Portal Access*',
+      '',
+      `*Name:* ${u.fullName || '-'}`,
+      `*Role:* ${roleLabel} (${u.role || '-'})`,
+      `*Login URL:* ${loginUrl}`,
+      `*Username / Email:* ${u.username || '-'}`
+    ];
+    if (plainPassword && plainPassword.trim()) {
+      lines.push(`*Password:* ${plainPassword.trim()}`);
+    } else {
+      lines.push('*Password:* (Unchanged — use your existing password)');
+    }
+    if (u.phone && String(u.phone).trim()) {
+      lines.push(`*Registered Phone:* ${String(u.phone).trim()}`);
+    }
+    return lines.join('\n');
+  }
+
+  copyShare(text: string, key: string) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(() => {
+        this.copiedKey.set(key);
+        setTimeout(() => {
+          if (this.copiedKey() === key) this.copiedKey.set('');
+        }, 2200);
+      });
+    }
+  }
+
+  whatsappUrl(phone: string | null | undefined, text: string): string {
+    let digits = String(phone || '').replace(/\D/g, '');
+    if (digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.substring(1);
+    }
+    if (digits.length === 10) {
+      digits = ADMIN_CONSTANTS.COUNTRY_CODE + digits;
+    }
+    const base = digits ? `${ADMIN_CONSTANTS.WHATSAPP_BASE}${digits}` : ADMIN_CONSTANTS.WHATSAPP_BASE;
+    return `${base}?text=${encodeURIComponent(text)}`;
   }
 
   toggleActive(u: any) {

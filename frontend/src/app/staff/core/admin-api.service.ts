@@ -9,6 +9,9 @@ export type StaffRole = 'SUPER_ADMIN' | 'ADMIN' | 'PHLEBOTOMIST' | 'LAB_TECHNICI
 export interface AdminUserSession {
   userId: number;
   token: string;
+  tokenType?: string;
+  expiresInSeconds?: number;
+  expiresAt?: string;
   username: string;
   fullName: string;
   role: StaffRole;
@@ -46,10 +49,6 @@ export class AdminApiService {
   role = computed(() => (this.session()?.role || '').toUpperCase());
   isSuperAdmin = computed(() => this.role() === 'SUPER_ADMIN');
   isAdminOrSuper = computed(() => this.role() === 'SUPER_ADMIN' || this.role() === 'ADMIN');
-
-  constructor() {
-    if (this.session()?.token) this.loadLookups();
-  }
 
   hasRole(...roles: string[]): boolean {
     return roles.includes(this.role());
@@ -133,8 +132,10 @@ export class AdminApiService {
     return this.http.post<AdminUserSession>(ADMIN_REST_URLS.AUTH_LOGIN, { username, password }).pipe(
       tap(res => {
         this.session.set(res);
-        localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN, res.token);
-        localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER, JSON.stringify(res));
+        try {
+          localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN, res.token);
+          localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER, JSON.stringify(res));
+        } catch {}
         this.loadLookups();
       })
     );
@@ -145,9 +146,15 @@ export class AdminApiService {
     if (token) {
       this.http.post(ADMIN_REST_URLS.AUTH_LOGOUT, {}, { headers: this.headers() }).subscribe({ error: () => {} });
     }
+    this.clearLocalSession();
+  }
+
+  clearLocalSession() {
     this.session.set(null);
-    localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN);
-    localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER);
+    try {
+      localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN);
+      localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER);
+    } catch {}
   }
 
   verifySession(onExpired?: () => void) {
@@ -159,7 +166,9 @@ export class AdminApiService {
           if (Object.keys(this.lookups()).length === 0) this.loadLookups();
           const merged: AdminUserSession = { ...cur, ...me };
           this.session.set(merged);
-          localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER, JSON.stringify(merged));
+          try {
+            localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER, JSON.stringify(merged));
+          } catch {}
         }
       },
       error: () => { this.logout(); onExpired?.(); }
@@ -349,10 +358,30 @@ export class AdminApiService {
   saveSlot(item: any): Observable<any> { return item.id ? this.put(`${ADMIN_REST_URLS.CMS_SLOTS}/${item.id}`, item) : this.post(ADMIN_REST_URLS.CMS_SLOTS, item); }
   deleteSlot(id: number): Observable<any> { return this.del(`${ADMIN_REST_URLS.CMS_SLOTS}/${id}`); }
 
+  remainingSessionMs(): number | null {
+    const exp = this.session()?.expiresAt;
+    if (!exp) return null;
+    const ms = Date.parse(exp) - Date.now();
+    return Number.isFinite(ms) ? ms : null;
+  }
+
+  private isExpired(s: AdminUserSession | null): boolean {
+    if (!s?.expiresAt) return false;
+    const expMs = Date.parse(s.expiresAt);
+    return Number.isFinite(expMs) && Date.now() >= expMs;
+  }
+
   private loadSession(): AdminUserSession | null {
     try {
       const raw = localStorage.getItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER);
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      const parsed: AdminUserSession = JSON.parse(raw);
+      if (this.isExpired(parsed)) {
+        localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN);
+        localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER);
+        return null;
+      }
+      return parsed;
     } catch { return null; }
   }
 }

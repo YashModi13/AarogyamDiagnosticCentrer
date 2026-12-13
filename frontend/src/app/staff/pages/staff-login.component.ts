@@ -1,6 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { retry, throwError, timer } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
 
 @Component({
@@ -15,15 +16,45 @@ import { AdminApiService } from '../core/admin-api.service';
         </div>
         <h2>Staff Sign In</h2>
         <p class="muted" style="margin:4px 0 18px">Authorized staff portal for Aarogyam Diagnostic Centre.</p>
+        @if (notice()) {
+          <div class="info-banner">{{ notice() }}</div>
+        }
 
         <form (ngSubmit)="submitLogin()" class="login-form">
           <div>
             <label>Staff Username / Email</label>
-            <input [(ngModel)]="username" name="username" required placeholder="Enter staff username or email" />
+            <input
+              [(ngModel)]="username"
+              name="username"
+              type="text"
+              inputmode="email"
+              autocomplete="username"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              required
+              placeholder="Enter staff username or email"
+            />
           </div>
           <div>
             <label>Password</label>
-            <input [(ngModel)]="password" name="password" type="password" required placeholder="Enter staff password" />
+            <div style="display:flex;gap:8px;align-items:center">
+              <input
+                [(ngModel)]="password"
+                name="password"
+                [type]="showPassword() ? 'text' : 'password'"
+                autocomplete="current-password"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                required
+                placeholder="Enter staff password"
+                style="flex:1"
+              />
+              <button type="button" class="btn btn-outline btn-sm" (click)="showPassword.set(!showPassword())">
+                {{ showPassword() ? 'Hide' : 'Show' }}
+              </button>
+            </div>
           </div>
           @if (loginError()) {
             <div class="err-banner">{{ loginError() }}</div>
@@ -68,27 +99,65 @@ import { AdminApiService } from '../core/admin-api.service';
     .lb-sub { font-size: 0.58rem; font-weight: 800; color: var(--coral); letter-spacing: 0.1em; }
     .login-form { display: flex; flex-direction: column; gap: 13px; }
     .err-banner { background: #FEE2E2; color: #991B1B; padding: 8px 10px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; }
+    .info-banner { background: #FEF3C7; color: #92400E; padding: 9px 11px; border-radius: 8px; font-size: 0.81rem; font-weight: 600; margin-bottom: 12px; border: 1px solid #FDE68A; }
   `]
 })
-export class StaffLoginComponent {
+export class StaffLoginComponent implements OnInit {
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
   private api = inject(AdminApiService);
   username = '';
   password = '';
   busy = signal(false);
+  showPassword = signal(false);
   loginError = signal('');
+  notice = signal('');
+
+  ngOnInit() {
+    const reason = this.route.snapshot.queryParamMap.get('reason');
+    if (reason === 'credentials_updated') {
+      this.notice.set('Username or password was updated. Your previous session has been deactivated — please sign in with your new credentials.');
+    } else if (reason === 'session_expired') {
+      this.notice.set('Your active session expired or was deactivated (credentials updated). Please sign in again.');
+    }
+  }
+
+  private cleanField(val: string): string {
+    return (val || '').replace(/[\u00A0\u200B-\u200D\uFEFF]/g, ' ').trim();
+  }
 
   submitLogin() {
+    const user = this.cleanField(this.username);
+    const pass = this.cleanField(this.password);
+    this.username = user;
+    if (!user || !pass) {
+      this.loginError.set('Please enter both username/email and password.');
+      return;
+    }
     this.busy.set(true);
     this.loginError.set('');
-    this.api.login(this.username, this.password).subscribe({
+    this.api.login(user, pass).pipe(
+      retry({
+        count: 2,
+        delay: err => {
+          if (err?.status === 0 || err?.status === 502 || err?.status === 503 || err?.status === 504) {
+            return timer(2000);
+          }
+          return throwError(() => err);
+        }
+      })
+    ).subscribe({
       next: () => {
         this.busy.set(false);
         this.password = '';
         this.router.navigateByUrl('/staff');
       },
       error: err => {
-        this.loginError.set(err?.error?.message || 'Invalid credentials or inactive account.');
+        if (err?.status === 0 || err?.status === 502 || err?.status === 503 || err?.status === 504) {
+          this.loginError.set('Unable to reach server (starting up or network issue). Wait 5 seconds and tap Sign In again.');
+        } else {
+          this.loginError.set(err?.error?.message || 'Invalid credentials or inactive account.');
+        }
         this.busy.set(false);
       }
     });

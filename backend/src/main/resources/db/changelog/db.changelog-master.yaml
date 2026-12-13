@@ -31,3 +31,5 @@ databaseChangeLog:
       file: db/changelog/015-role-access-control.sql
   - include:
       file: db/changelog/016-hero-poster-image.sql
+  - include:
+      file: db/changelog/017-session-token-version.sql

@@ -24,23 +24,32 @@ public class AdminAuthController {
     private final RolePermissionRepository rolePermissions;
     private final AdminSessionService sessions;
     private final AuditLogService audit;
+    private final AppProperties props;
 
     public AdminAuthController(
             AdminUserRepository users,
             RolePermissionRepository rolePermissions,
             AdminSessionService sessions,
-            AuditLogService audit) {
+            AuditLogService audit,
+            AppProperties props) {
         this.users = users;
         this.rolePermissions = rolePermissions;
         this.sessions = sessions;
         this.audit = audit;
+        this.props = props;
     }
 
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest req) {
-        String hash = AdminSessionService.sha256Hex(req.password());
-        return users.findByUsernameIgnoreCaseAndActiveTrue(req.username().trim())
-                .filter(u -> u.getPasswordHash().equalsIgnoreCase(hash))
+        String cleanUser = cleanText(req.username());
+        String rawPass = req.password() != null ? req.password() : "";
+        String cleanPass = cleanText(rawPass);
+        String rawHash = AdminSessionService.sha256Hex(rawPass);
+        String cleanHash = AdminSessionService.sha256Hex(cleanPass);
+
+        return users.findByUsernameIgnoreCaseAndActiveTrue(cleanUser)
+                .filter(u -> u.getPasswordHash().equalsIgnoreCase(rawHash)
+                        || (!cleanPass.isEmpty() && u.getPasswordHash().equalsIgnoreCase(cleanHash)))
                 .map(u -> {
                     String token = sessions.createSession(u);
                     var session = sessions.validate(token).orElse(null);
@@ -50,6 +59,10 @@ public class AdminAuthController {
                     body.put("userId", u.getId());
                     body.put("token", token);
                     body.put("tokenType", "Bearer");
+                    body.put("expiresInSeconds", props.effectiveSessionTtlSeconds());
+                    if (session != null) {
+                        body.put("expiresAt", session.expiresAt().toString());
+                    }
                     body.put("username", u.getUsername());
                     body.put("fullName", u.getFullName());
                     body.put("role", u.getRole());
@@ -70,6 +83,7 @@ public class AdminAuthController {
                     body.put("username", s.username());
                     body.put("fullName", s.fullName());
                     body.put("role", s.role());
+                    body.put("expiresAt", s.expiresAt().toString());
                     attachPermissions(body, s.role());
                     return ResponseEntity.ok(body);
                 })
@@ -106,10 +120,16 @@ public class AdminAuthController {
         if (!user.getPasswordHash().equalsIgnoreCase(AdminSessionService.sha256Hex(req.currentPassword()))) {
             return ResponseEntity.badRequest().body(Map.of("message", "Current password is incorrect."));
         }
-        user.setPasswordHash(AdminSessionService.sha256Hex(req.newPassword()));
+        user.setPasswordHash(AdminSessionService.sha256Hex(cleanText(req.newPassword())));
+        user.bumpTokenVersion();
         user.setUpdatedAt(LocalDateTime.now());
         users.save(user);
         audit.log(sessionOpt.get(), "CHANGE_PASSWORD", "STAFF_USER", user.getId(), "Password updated");
         return ResponseEntity.ok(Map.of("updated", true));
+    }
+
+    static String cleanText(String s) {
+        if (s == null) return "";
+        return s.replaceAll("[\\u00A0\\u200B-\\u200D\\uFEFF]", " ").strip();
     }
 }

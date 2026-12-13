@@ -16,6 +16,8 @@ public class AdminUser {
     @JsonIgnore
     @Column(name = "password_hash") private String passwordHash;
     @Column(name = "is_active") private boolean active = true;
+    @JsonIgnore
+    @Column(name = "token_version", nullable = false) private long tokenVersion = 1L;
     @Column(name = "created_by") private String createdBy;
     @Column(name = "created_at") private LocalDateTime createdAt = LocalDateTime.now();
     @Column(name = "updated_at") private LocalDateTime updatedAt;
@@ -33,6 +35,9 @@ public class AdminUser {
     public void setPasswordHash(String v) { this.passwordHash = v; }
     public boolean isActive() { return active; }
     public void setActive(boolean v) { this.active = v; }
+    public long getTokenVersion() { return tokenVersion; }
+    public void setTokenVersion(long v) { this.tokenVersion = v; }
+    public void bumpTokenVersion() { this.tokenVersion = this.tokenVersion + 1L; }
     public String getCreatedBy() { return createdBy; }
     public void setCreatedBy(String v) { this.createdBy = v; }
     public LocalDateTime getCreatedAt() { return createdAt; }
