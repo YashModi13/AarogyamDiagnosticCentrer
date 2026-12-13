@@ -1,14 +1,15 @@
 export const API_ENV = {
   /**
+   * is-local flag (mirrors app.is-local in backend application.properties)
    * true  -> Localhost mode (uses Angular proxy -> http://localhost:8080)
    * false -> Production DNS mode (uses Render Backend DNS URL below)
    */
-  isActive: true,
+  isLocal: false,
   LOCAL_BASE_URL: '',
-  DNS_BASE_URL: 'https://aarogyam-backend.onrender.com'
+  DNS_BASE_URL: 'https://aarogyam-backend-qfht.onrender.com'
 } as const;
 
-export const API_BASE_URL = API_ENV.isActive ? API_ENV.LOCAL_BASE_URL : API_ENV.DNS_BASE_URL;
+export const API_BASE_URL = API_ENV.isLocal ? API_ENV.LOCAL_BASE_URL : API_ENV.DNS_BASE_URL;
 
 export function resolveApiUrl(path: string | null | undefined): string {
   if (!path) return '';
