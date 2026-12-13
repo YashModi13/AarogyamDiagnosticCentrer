@@ -1,3 +1,24 @@
+export const API_ENV = {
+  /**
+   * true  -> Localhost mode (uses Angular proxy -> http://localhost:8080)
+   * false -> Production DNS mode (uses Render Backend DNS URL below)
+   */
+  isActive: true,
+  LOCAL_BASE_URL: '',
+  DNS_BASE_URL: 'https://aarogyam-backend.onrender.com'
+} as const;
+
+export const API_BASE_URL = API_ENV.isActive ? API_ENV.LOCAL_BASE_URL : API_ENV.DNS_BASE_URL;
+
+export function resolveApiUrl(path: string | null | undefined): string {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path) || path.startsWith('data:') || path.startsWith('blob:')) {
+    return path;
+  }
+  const base = API_BASE_URL.replace(/\/+$/, '');
+  return path.startsWith('/') ? `${base}${path}` : `${base}/${path}`;
+}
+
 export const APP_CONSTANTS = {
   STORAGE_KEYS: {
     CART: 'aarogyam_cart_v1',

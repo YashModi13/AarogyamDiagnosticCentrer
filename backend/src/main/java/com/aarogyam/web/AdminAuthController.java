@@ -3,6 +3,7 @@ package com.aarogyam.web;
 import com.aarogyam.model.AdminUser;
 import com.aarogyam.repo.AdminUserRepository;
 import com.aarogyam.repo.RolePermissionRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDateTime;
@@ -48,6 +49,7 @@ public class AdminAuthController {
                     Map<String, Object> body = new LinkedHashMap<>();
                     body.put("userId", u.getId());
                     body.put("token", token);
+                    body.put("tokenType", "Bearer");
                     body.put("username", u.getUsername());
                     body.put("fullName", u.getFullName());
                     body.put("role", u.getRole());
@@ -59,7 +61,8 @@ public class AdminAuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<Map<String, Object>> me(@RequestHeader("X-Admin-Token") String token) {
+    public ResponseEntity<Map<String, Object>> me(HttpServletRequest request) {
+        String token = AdminSessionService.extractToken(request);
         return sessions.validate(token)
                 .map(s -> {
                     Map<String, Object> body = new LinkedHashMap<>();
@@ -70,7 +73,7 @@ public class AdminAuthController {
                     attachPermissions(body, s.role());
                     return ResponseEntity.ok(body);
                 })
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Session expired")));
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "JWT token missing or expired")));
     }
 
     private void attachPermissions(Map<String, Object> body, String role) {
@@ -83,7 +86,8 @@ public class AdminAuthController {
     }
 
     @PostMapping("/logout")
-    public Map<String, Object> logout(@RequestHeader(value = "X-Admin-Token", required = false) String token) {
+    public Map<String, Object> logout(HttpServletRequest request) {
+        String token = AdminSessionService.extractToken(request);
         sessions.validate(token).ifPresent(s -> audit.log(s, "LOGOUT", "AUTH", s.userId(), s.fullName() + " signed out"));
         sessions.revoke(token);
         return Map.of("loggedOut", true);
@@ -91,8 +95,9 @@ public class AdminAuthController {
 
     @PostMapping("/change-password")
     public ResponseEntity<Map<String, Object>> changePassword(
-            @RequestHeader("X-Admin-Token") String token,
+            HttpServletRequest request,
             @Valid @RequestBody ChangePasswordRequest req) {
+        String token = AdminSessionService.extractToken(request);
         var sessionOpt = sessions.validate(token);
         if (sessionOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Unauthorized"));

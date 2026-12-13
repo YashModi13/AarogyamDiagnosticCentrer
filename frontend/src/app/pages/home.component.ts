@@ -7,7 +7,7 @@ import { CartService } from '../core/cart.service';
 import { CurrencyService } from '../core/currency.service';
 import { SiteConfigService } from '../core/site-config.service';
 import { NotificationService } from '../core/notification.service';
-import { APP_CONSTANTS } from '../core/constant';
+import { APP_CONSTANTS, resolveApiUrl } from '../core/constant';
 
 @Component({
   selector: 'app-home',
@@ -21,7 +21,7 @@ import { APP_CONSTANTS } from '../core/constant';
             @if (slide.posterMode === 'FULL_POSTER' && slide.imageUrl) {
               <div class="hero-slide poster-full-slide">
                 <a [routerLink]="slide.ctaRoute || '/packages'" [queryParams]="site.parseQuery(slide.ctaQuery)" class="poster-full-link">
-                  <img [src]="slide.imageUrl" [alt]="slide.title" class="poster-full-img" />
+                  <img [src]="slideImageUrl(slide)" [alt]="slide.title" class="poster-full-img" />
                 </a>
                 <div class="poster-overlay-controls">
                   <div class="dots">
@@ -1626,9 +1626,13 @@ export class HomeComponent implements OnInit, OnDestroy {
     this.openFaq.set(this.openFaq() === i ? null : i);
   }
 
+  slideImageUrl(slide: HeroOfferSlide): string {
+    return resolveApiUrl(slide.imageUrl);
+  }
+
   slideOverlayBg(slide: HeroOfferSlide): string {
     if (slide.posterMode === 'IMAGE_OVERLAY' && slide.imageUrl) {
-      return `linear-gradient(135deg, rgba(15, 23, 42, 0.82), rgba(15, 23, 42, 0.60)), url('${slide.imageUrl}')`;
+      return `linear-gradient(135deg, rgba(15, 23, 42, 0.82), rgba(15, 23, 42, 0.60)), url('${this.slideImageUrl(slide)}')`;
     }
     return '';
   }

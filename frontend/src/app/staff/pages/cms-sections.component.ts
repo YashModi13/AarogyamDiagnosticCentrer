@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../core/admin-api.service';
+import { resolveApiUrl } from '../../core/constant';
 
 @Component({
   selector: 'app-cms-sections',
@@ -71,7 +72,7 @@ import { AdminApiService } from '../core/admin-api.service';
                 <td><b>{{ sl.displayOrder }}</b></td>
                 <td>
                   @if (sl.imageUrl) {
-                    <img [src]="sl.imageUrl" alt="Poster" style="width:92px;height:52px;object-fit:cover;border-radius:7px;border:1px solid var(--border)" />
+                    <img [src]="mediaUrl(sl.imageUrl)" alt="Poster" style="width:92px;height:52px;object-fit:cover;border-radius:7px;border:1px solid var(--border)" />
                   } @else {
                     <span class="pill pill-gray">Gradient Card</span>
                   }
@@ -151,7 +152,7 @@ import { AdminApiService } from '../core/admin-api.service';
               <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:4px">
                 <input type="file" accept="image/*" (change)="onPosterPicked($event)" style="width:auto;padding:5px" />
                 @if (posterPreviewUrl() || editSlide()!.imageUrl) {
-                  <img [src]="posterPreviewUrl() || editSlide()!.imageUrl" alt="Preview" style="height:64px;border-radius:8px;border:1px solid #CBD5E1" />
+                  <img [src]="posterPreviewUrl() || mediaUrl(editSlide()!.imageUrl)" alt="Preview" style="height:64px;border-radius:8px;border:1px solid #CBD5E1" />
                 }
                 @if (editSlide()!.id && editSlide()!.imageUrl) {
                   <button type="button" class="btn btn-danger btn-sm" (click)="removePosterImage()">Remove Uploaded Poster</button>
@@ -201,6 +202,10 @@ export class CmsSectionsComponent implements OnInit {
   editSlide = signal<any | null>(null);
   pendingPosterFile: File | null = null;
   posterPreviewUrl = signal<string | null>(null);
+
+  mediaUrl(url: string | null | undefined): string {
+    return resolveApiUrl(url);
+  }
 
   clone(obj: any) { return { ...obj }; }
 

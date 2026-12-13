@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 public class AppProperties {
     private String corsOrigin;
     private long sessionTtlSeconds;
+    private String jwtSecret;
     private String whatsappCountryCode;
     private String defaultTimeSlot;
     private String defaultPaymentMode;
@@ -23,6 +24,8 @@ public class AppProperties {
     public void setCorsOrigin(String v) { this.corsOrigin = v; }
     public long getSessionTtlSeconds() { return sessionTtlSeconds; }
     public void setSessionTtlSeconds(long v) { this.sessionTtlSeconds = v; }
+    public String getJwtSecret() { return jwtSecret; }
+    public void setJwtSecret(String v) { this.jwtSecret = v; }
     public String getWhatsappCountryCode() { return whatsappCountryCode; }
     public void setWhatsappCountryCode(String v) { this.whatsappCountryCode = v; }
     public String getDefaultTimeSlot() { return defaultTimeSlot; }

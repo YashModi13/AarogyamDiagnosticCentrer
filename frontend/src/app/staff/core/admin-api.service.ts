@@ -108,7 +108,9 @@ export class AdminApiService {
 
   private headers(): HttpHeaders {
     const token = this.session()?.token || '';
-    return new HttpHeaders({ 'X-Admin-Token': token });
+    return token
+      ? new HttpHeaders({ Authorization: `Bearer ${token}` })
+      : new HttpHeaders();
   }
 
   private get<T>(url: string, params?: HttpParams): Observable<T> {

@@ -33,9 +33,12 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        String[] origins = origin.split(",");
+        String[] origins = java.util.Arrays.stream(origin.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toArray(String[]::new);
         registry.addMapping("/api/**")
-                .allowedOrigins(origins)
+                .allowedOriginPatterns(origins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*");
     }
@@ -46,13 +49,12 @@ public class WebConfig implements WebMvcConfigurer {
             @Override
             public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) throws Exception {
                 if ("OPTIONS".equalsIgnoreCase(req.getMethod())) return true;
-                String token = req.getHeader("X-Admin-Token");
-                if (token == null || token.isBlank()) token = req.getParameter("token");
+                String token = AdminSessionService.extractToken(req);
                 var sessionOpt = sessions.validate(token);
                 if (sessionOpt.isEmpty()) {
                     res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     res.setContentType("application/json");
-                    res.getWriter().write("{\"message\":\"Admin authentication required\"}");
+                    res.getWriter().write("{\"message\":\"Valid JWT token required for Admin/Staff APIs\"}");
                     return false;
                 }
                 AdminSessionService.AdminSession session = sessionOpt.get();
