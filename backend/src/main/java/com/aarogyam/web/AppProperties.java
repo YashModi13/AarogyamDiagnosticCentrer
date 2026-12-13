@@ -6,6 +6,10 @@ import org.springframework.stereotype.Component;
 @Component
 @ConfigurationProperties(prefix = "app")
 public class AppProperties {
+    private boolean isLocal = true;
+    private final EnvTarget local = new EnvTarget();
+    private final EnvTarget dns = new EnvTarget();
+
     private String corsOrigin;
     private long sessionTtlSeconds;
     private String jwtSecret;
@@ -19,6 +23,31 @@ public class AppProperties {
     private String fast2smsApiUrl;
     private int defaultPageSize = 10;
     private int maxPageSize = 100;
+
+    public static class EnvTarget {
+        private String dbUrl;
+        private String dbUsername;
+        private String dbPassword;
+        private String corsOrigin;
+
+        public String getDbUrl() { return dbUrl; }
+        public void setDbUrl(String v) { this.dbUrl = v; }
+        public String getDbUsername() { return dbUsername; }
+        public void setDbUsername(String v) { this.dbUsername = v; }
+        public String getDbPassword() { return dbPassword; }
+        public void setDbPassword(String v) { this.dbPassword = v; }
+        public String getCorsOrigin() { return corsOrigin; }
+        public void setCorsOrigin(String v) { this.corsOrigin = v; }
+    }
+
+    public EnvTarget activeEnv() {
+        return isLocal ? local : dns;
+    }
+
+    public boolean isLocal() { return isLocal; }
+    public void setIsLocal(boolean v) { this.isLocal = v; }
+    public EnvTarget getLocal() { return local; }
+    public EnvTarget getDns() { return dns; }
 
     public String getCorsOrigin() { return corsOrigin; }
     public void setCorsOrigin(String v) { this.corsOrigin = v; }

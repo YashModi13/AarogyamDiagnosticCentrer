@@ -1,11 +1,9 @@
 package com.aarogyam.web;
 
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
-import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,13 +18,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/test")
 public class TestKeepAliveController {
     private final JdbcTemplate jdbc;
-    private final Environment env;
+    private final AppProperties props;
     private final AtomicLong hitCount = new AtomicLong(0);
     private volatile String lastHitAt = "";
 
-    public TestKeepAliveController(JdbcTemplate jdbc, Environment env) {
+    public TestKeepAliveController(JdbcTemplate jdbc, AppProperties props) {
         this.jdbc = jdbc;
-        this.env = env;
+        this.props = props;
     }
 
     @GetMapping("/keep-alive")
@@ -48,7 +46,8 @@ public class TestKeepAliveController {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("status", dbUp ? "UP" : "DEGRADED");
         res.put("service", "aarogyam-backend");
-        res.put("activeProfiles", Arrays.asList(env.getActiveProfiles()));
+        res.put("isLocal", props.isLocal());
+        res.put("mode", props.isLocal() ? "LOCAL" : "DNS");
         res.put("database", dbUp ? "UP" : "DOWN");
         if (!dbError.isBlank()) {
             res.put("databaseError", dbError);

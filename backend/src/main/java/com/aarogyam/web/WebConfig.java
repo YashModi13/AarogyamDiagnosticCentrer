@@ -20,20 +20,26 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 @RestControllerAdvice
 public class WebConfig implements WebMvcConfigurer {
-    @Value("${app.cors-origin:http://localhost:4200,http://localhost:4300}")
-    private String origin;
-
+    private final AppProperties props;
     private final AdminSessionService sessions;
     private final RolePermissionRepository rolePermissions;
 
-    public WebConfig(AdminSessionService sessions, RolePermissionRepository rolePermissions) {
+    public WebConfig(AppProperties props, AdminSessionService sessions, RolePermissionRepository rolePermissions) {
+        this.props = props;
         this.sessions = sessions;
         this.rolePermissions = rolePermissions;
     }
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        String[] origins = java.util.Arrays.stream(origin.split(","))
+        String activeCors = props.activeEnv().getCorsOrigin();
+        if (activeCors == null || activeCors.isBlank()) {
+            activeCors = props.getCorsOrigin();
+        }
+        if (activeCors == null || activeCors.isBlank()) {
+            activeCors = "http://localhost:4200,http://localhost:4300";
+        }
+        String[] origins = java.util.Arrays.stream(activeCors.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toArray(String[]::new);
