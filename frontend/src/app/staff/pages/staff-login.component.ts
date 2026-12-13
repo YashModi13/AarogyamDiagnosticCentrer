@@ -38,7 +38,7 @@ import { AdminApiService } from '../core/admin-api.service';
           </div>
           <div>
             <label>Password</label>
-            <div style="display:flex;gap:8px;align-items:center">
+            <div class="pwd-wrap">
               <input
                 [(ngModel)]="password"
                 name="password"
@@ -49,10 +49,27 @@ import { AdminApiService } from '../core/admin-api.service';
                 spellcheck="false"
                 required
                 placeholder="Enter staff password"
-                style="flex:1"
+                style="padding-right:42px;width:100%"
               />
-              <button type="button" class="btn btn-outline btn-sm" (click)="showPassword.set(!showPassword())">
-                {{ showPassword() ? 'Hide' : 'Show' }}
+              <button
+                type="button"
+                class="pwd-eye-btn"
+                (click)="showPassword.set(!showPassword())"
+                [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+              >
+                @if (showPassword()) {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                } @else {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                }
               </button>
             </div>
           </div>
@@ -98,6 +115,20 @@ import { AdminApiService } from '../core/admin-api.service';
     .lb-title { font-weight: 800; color: var(--indigo); font-size: 1.05rem; letter-spacing: 0.04em; }
     .lb-sub { font-size: 0.58rem; font-weight: 800; color: var(--coral); letter-spacing: 0.1em; }
     .login-form { display: flex; flex-direction: column; gap: 13px; }
+    .pwd-wrap { position: relative; display: flex; align-items: center; }
+    .pwd-eye-btn {
+      position: absolute;
+      right: 10px;
+      background: transparent;
+      border: 0;
+      padding: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748B;
+      cursor: pointer;
+    }
+    .pwd-eye-btn:hover { color: #0F172A; }
     .err-banner { background: #FEE2E2; color: #991B1B; padding: 8px 10px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; }
     .info-banner { background: #FEF3C7; color: #92400E; padding: 9px 11px; border-radius: 8px; font-size: 0.81rem; font-weight: 600; margin-bottom: 12px; border: 1px solid #FDE68A; }
   `]
