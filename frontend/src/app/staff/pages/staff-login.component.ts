@@ -14,12 +14,12 @@ import { AdminApiService } from '../core/admin-api.service';
           <span class="lb-sub">STAFF &amp; ADMIN CONSOLE</span>
         </div>
         <h2>Staff Sign In</h2>
-        <p class="muted" style="margin:4px 0 18px">Role-based portal for Super Admin, Admin, Phlebotomist, Lab Technician &amp; Pathologist.</p>
+        <p class="muted" style="margin:4px 0 18px">Authorized staff portal for Aarogyam Diagnostic Centre.</p>
 
         <form (ngSubmit)="submitLogin()" class="login-form">
           <div>
             <label>Staff Username / Email</label>
-            <input [(ngModel)]="username" name="username" required placeholder="admin@aarogyamdiagnostics.in" />
+            <input [(ngModel)]="username" name="username" required placeholder="Enter staff username or email" />
           </div>
           <div>
             <label>Password</label>
@@ -33,12 +33,7 @@ import { AdminApiService } from '../core/admin-api.service';
           </button>
         </form>
 
-        <div class="cred-hint">
-          <small><b>Super Admin:</b> admin&#64;aarogyamdiagnostics.in / Admin&#64;123</small>
-          <small><b>Staff Roles (Staff&#64;123):</b> manager&#64;, phlebo&#64;, tech&#64;, patho&#64;aarogyamdiagnostics.in</small>
-        </div>
-
-        <div style="text-align:center;margin-top:14px">
+        <div style="text-align:center;margin-top:16px">
           <a routerLink="/" class="muted" style="font-size:.82rem;text-decoration:underline">← Back to Aarogyam Public Website</a>
         </div>
       </div>
@@ -73,7 +68,6 @@ import { AdminApiService } from '../core/admin-api.service';
     .lb-sub { font-size: 0.58rem; font-weight: 800; color: var(--coral); letter-spacing: 0.1em; }
     .login-form { display: flex; flex-direction: column; gap: 13px; }
     .err-banner { background: #FEE2E2; color: #991B1B; padding: 8px 10px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; }
-    .cred-hint { margin-top: 16px; padding: 10px; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 8px; color: #475569; display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; }
   `]
 })
 export class StaffLoginComponent {
