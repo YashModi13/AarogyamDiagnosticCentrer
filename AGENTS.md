@@ -52,8 +52,13 @@ this.get(ADMIN_REST_URLS.DATABASE_SUMMARY);
 new WebSocket(`${WS_URLS.STAFF_NOTIFICATIONS()}?token=${encodeURIComponent(token)}`);
 ```
 
+## 4. Keep `PROJECT_ARCHITECTURE.md` Up to Date
+
+- Whenever you **add, modify, or remove** any feature, backend controller/endpoint, WebSocket path, JPA model/table, Liquibase changelog, security/interceptor rule, `application.properties` key, Angular route, staff/public page, or major service, you **must** update `PROJECT_ARCHITECTURE.md` in the same task so it always reflects the live codebase.
+
 ## Quick Checklist Before Finishing Any Edit
 
 - [ ] New backend static/config values added to `application.properties` and read via `AppProperties`.
 - [ ] New frontend static values, defaults, timings, and messages added to `frontend/src/app/core/constant.ts`.
 - [ ] New frontend HTTP and WebSocket URLs added to `frontend/src/app/core/rest.url.ts`.
+- [ ] `PROJECT_ARCHITECTURE.md` updated to reflect any code, API, route, DB, or config changes.
