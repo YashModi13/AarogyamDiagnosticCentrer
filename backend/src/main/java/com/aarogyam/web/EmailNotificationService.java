@@ -44,6 +44,7 @@ public class EmailNotificationService {
     private final AppProperties props;
     private final ObjectMapper objectMapper;
     private final MessageDispatchLogService dispatchLog;
+    private final MessageTemplateService templateService;
     private final HttpClient httpClient;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "aarogyam-mailer");
@@ -55,11 +56,13 @@ public class EmailNotificationService {
             ObjectProvider<JavaMailSender> mailSenderProvider,
             AppProperties props,
             ObjectMapper objectMapper,
-            MessageDispatchLogService dispatchLog) {
+            MessageDispatchLogService dispatchLog,
+            MessageTemplateService templateService) {
         this.mailSenderProvider = mailSenderProvider;
         this.props = props;
         this.objectMapper = objectMapper;
         this.dispatchLog = dispatchLog;
+        this.templateService = templateService;
         long timeoutMs = Math.max(2000L, props.getMail().getHttpTimeoutMs());
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(timeoutMs))
@@ -75,16 +78,22 @@ public class EmailNotificationService {
         if (booking == null || notif == null) return;
         String to = booking.getEmail() != null ? booking.getEmail().trim() : "";
         if (!isValidEmail(to)) return;
-        sendAsync(
-                to,
-                booking.getPatientName(),
+        String brand = brandName();
+        Map<String, String> vars = Map.of(
+                "brand", brand,
+                "title", notif.getTitle() != null ? notif.getTitle() : "",
+                "patientName", booking.getPatientName() != null ? booking.getPatientName() : "Customer",
+                "bookingId", booking.getId() != null ? String.valueOf(booking.getId()) : "",
+                "status", notif.getStatus() != null ? notif.getStatus() : "",
+                "message", notif.getMessage() != null ? notif.getMessage() : "");
+        var rendered = templateService.render(
+                "BOOKING_ALERT_EMAIL",
+                vars,
+                true,
                 notif.getTitle(),
-                notif.getTitle(),
-                notif.getMessage(),
-                "BOOKING_ALERT",
-                "BOOKING",
-                booking.getId(),
-                "SYSTEM");
+                buildHtml(brand, notif.getTitle(), notif.getMessage()));
+        sendAsyncRendered(to, booking.getPatientName(), rendered.subject(), notif.getMessage(), rendered.body(),
+                "BOOKING_ALERT", "BOOKING", booking.getId(), "SYSTEM");
     }
 
     public void sendStaffAlertEmail(AdminUser recipient, String category, String title, String message) {
@@ -92,24 +101,46 @@ public class EmailNotificationService {
         String to = recipient.getUsername() != null ? recipient.getUsername().trim() : "";
         if (!isValidEmail(to)) return;
         if (!shouldEmailStaffCategory(category)) return;
-        sendAsync(
-                to,
-                recipient.getFullName(),
+        String brand = brandName();
+        Map<String, String> vars = Map.of(
+                "brand", brand,
+                "fullName", recipient.getFullName() != null ? recipient.getFullName() : "Staff Member",
+                "category", category != null ? category : "SYSTEM",
+                "title", title != null ? title : "",
+                "message", message != null ? message : "");
+        var rendered = templateService.render(
+                "STAFF_ALERT_EMAIL",
+                vars,
+                true,
                 title,
-                title,
-                message,
-                "STAFF_ALERT",
-                "STAFF_USER",
-                recipient.getId(),
-                "SYSTEM");
+                buildHtml(brand, title, message));
+        sendAsyncRendered(to, recipient.getFullName(), rendered.subject(), message, rendered.body(),
+                "STAFF_ALERT", "STAFF_USER", recipient.getId(), "SYSTEM");
     }
 
-    /** Sends a login 2FA OTP email synchronously; masks OTP digits in admin.message_dispatch_log. */
+    /** Sends a login 2FA OTP email synchronously using DB template LOGIN_OTP_EMAIL; masks OTP in logs. */
     public void sendLoginOtpEmail(String toEmail, String fullName, String otp, int expireMinutes) {
         AppProperties.Mail cfg = props.getMail();
-        String fromName = cfg.getFromName() != null && !cfg.getFromName().isBlank()
-                ? cfg.getFromName().trim() : "Aarogyam";
-        String subject = fromName + " — Login Verification OTP";
+        String fromName = brandName();
+        String safeName = fullName != null && !fullName.isBlank() ? fullName : "Staff Member";
+        Map<String, String> vars = Map.of(
+                "brand", fromName,
+                "fullName", safeName,
+                "otp", otp,
+                "expireMinutes", String.valueOf(expireMinutes));
+        String fallbackHtml = "<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:0 auto;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden\">"
+                + "<div style=\"background:#2B248C;color:#FFFFFF;padding:18px 22px;font-size:17px;font-weight:700\">" + escapeHtml(fromName) + "</div>"
+                + "<div style=\"padding:24px 22px;color:#0F172A;line-height:1.5\">"
+                + "<p>Hello <strong>" + escapeHtml(safeName) + "</strong>,</p>"
+                + "<p>Your login verification OTP is: <strong style=\"font-size:24px;letter-spacing:6px\">" + escapeHtml(otp) + "</strong></p>"
+                + "<p>Expires in <strong>" + expireMinutes + " minutes</strong>.</p></div></div>";
+        var rendered = templateService.render(
+                "LOGIN_OTP_EMAIL",
+                vars,
+                true,
+                fromName + " — Your Login Verification Code",
+                fallbackHtml);
+        String subject = rendered.subject();
         String maskedBody = "2FA Login Verification OTP (******) sent to " + toEmail.trim()
                 + ". Valid for " + expireMinutes + " minutes.";
         String provider = resolveProvider(cfg);
@@ -128,22 +159,8 @@ public class EmailNotificationService {
             throw new IllegalStateException(err);
         }
 
-        String safeName = escapeHtml(fullName != null && !fullName.isBlank() ? fullName : "Staff Member");
-        String safeBrand = escapeHtml(fromName);
-        String html = "<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:0 auto;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden\">"
-                + "<div style=\"background:#2B248C;color:#FFFFFF;padding:18px 22px;font-size:17px;font-weight:700\">" + safeBrand + "</div>"
-                + "<div style=\"padding:24px 22px;color:#0F172A;line-height:1.5\">"
-                + "<p style=\"margin:0 0 12px;font-size:14px\">Hello <strong>" + safeName + "</strong>,</p>"
-                + "<p style=\"margin:0 0 16px;font-size:14px;color:#334155\">Use this One-Time Password (OTP) to complete your staff portal sign-in:</p>"
-                + "<div style=\"text-align:center;margin:18px 0;padding:14px;background:#EEF2FF;border:1px dashed #4E47B5;border-radius:10px\">"
-                + "<span style=\"font-size:30px;font-weight:800;letter-spacing:8px;color:#2B248C\">" + escapeHtml(otp) + "</span>"
-                + "</div>"
-                + "<p style=\"margin:0 0 8px;font-size:13px;color:#475569\">This OTP expires in <strong>" + expireMinutes + " minutes</strong>. Do not share it with anyone.</p>"
-                + "<p style=\"margin:0;font-size:12px;color:#94A3B8\">If you did not request this sign-in, please change your password immediately.</p>"
-                + "</div></div>";
-
         try {
-            String respInfo = sendNow(provider, cfg, fromAddr, fromName, toEmail.trim(), subject, html, true);
+            String respInfo = sendNow(provider, cfg, fromAddr, fromName, toEmail.trim(), subject, rendered.body(), true);
             dispatchLog.record("EMAIL", provider, "LOGIN_OTP", toEmail, fullName, subject, maskedBody,
                     "SENT", null, respInfo, "AUTH", null, "SYSTEM");
             log.info("2FA login OTP email sent to {} via {}", toEmail, provider);
@@ -154,7 +171,7 @@ public class EmailNotificationService {
         }
     }
 
-    /** Sends a test email synchronously and records it in admin.message_dispatch_log. */
+    /** Sends a test email synchronously using DB template TEST_MESSAGE_EMAIL and records it in logs. */
     public Map<String, Object> sendTestEmail(String toEmail, String subject, String bodyText, String triggeredBy) {
         AppProperties.Mail cfg = props.getMail();
         String provider = resolveProvider(cfg);
@@ -162,20 +179,26 @@ public class EmailNotificationService {
             return Map.of("sent", false, "state", "SKIPPED", "provider", provider, "detail", "Invalid or empty test email");
         }
         String fromAddr = cfg.getFrom() != null ? cfg.getFrom().trim() : "";
-        String fromName = cfg.getFromName() != null ? cfg.getFromName().trim() : "Aarogyam";
+        String fromName = brandName();
+        var rendered = templateService.render(
+                "TEST_MESSAGE_EMAIL",
+                Map.of("brand", fromName, "title", subject != null ? subject : "Test Notification", "message", bodyText != null ? bodyText : ""),
+                true,
+                subject,
+                buildHtml(fromName, subject, bodyText));
         if (!cfg.isEnabled() || fromAddr.isEmpty()) {
             String reason = !cfg.isEnabled() ? "Email service disabled" : "app.mail.from not configured";
-            dispatchLog.record("EMAIL", provider, "TEST", toEmail, "Test Recipient", subject, bodyText,
+            dispatchLog.record("EMAIL", provider, "TEST", toEmail, "Test Recipient", rendered.subject(), bodyText,
                     "NOT_CONFIGURED", reason, null, "TEST", null, triggeredBy);
             return Map.of("sent", false, "state", "NOT_CONFIGURED", "provider", provider, "detail", reason);
         }
         try {
-            String respInfo = sendNow(provider, cfg, fromAddr, fromName, toEmail.trim(), subject, buildHtml(fromName, subject, bodyText), true);
-            dispatchLog.record("EMAIL", provider, "TEST", toEmail, "Test Recipient", subject, bodyText,
+            String respInfo = sendNow(provider, cfg, fromAddr, fromName, toEmail.trim(), rendered.subject(), rendered.body(), true);
+            dispatchLog.record("EMAIL", provider, "TEST", toEmail, "Test Recipient", rendered.subject(), bodyText,
                     "SENT", null, respInfo, "TEST", null, triggeredBy);
             return Map.of("sent", true, "state", "AUTO_SENT", "provider", provider, "detail", respInfo);
         } catch (Exception ex) {
-            dispatchLog.record("EMAIL", provider, "TEST", toEmail, "Test Recipient", subject, bodyText,
+            dispatchLog.record("EMAIL", provider, "TEST", toEmail, "Test Recipient", rendered.subject(), bodyText,
                     "FAILED", ex.getMessage(), null, "TEST", null, triggeredBy);
             return Map.of("sent", false, "state", "FAILED", "provider", provider, "detail", ex.getMessage());
         }
@@ -195,40 +218,69 @@ public class EmailNotificationService {
             String entityType,
             Object entityId,
             String triggeredBy) {
+        String html = buildHtml(brandName(), heading, bodyText);
+        sendAsyncRendered(to, recipientName, subject != null ? subject : heading, bodyText, html,
+                category, entityType, entityId, triggeredBy);
+    }
+
+    private void sendAsyncRendered(
+            String to,
+            String recipientName,
+            String finalSubject,
+            String plainLogBody,
+            String html,
+            String category,
+            String entityType,
+            Object entityId,
+            String triggeredBy) {
         AppProperties.Mail cfg = props.getMail();
         String provider = resolveProvider(cfg);
-        String finalSubject = subject != null ? subject : heading;
         if (!cfg.isEnabled()) {
-            dispatchLog.record("EMAIL", provider, category, to, recipientName, finalSubject, bodyText,
+            dispatchLog.record("EMAIL", provider, category, to, recipientName, finalSubject, plainLogBody,
                     "SKIPPED", "Email service disabled (app.mail.enabled=false)", null, entityType, entityId, triggeredBy);
             return;
         }
         String fromAddr = cfg.getFrom() != null ? cfg.getFrom().trim() : "";
         String fromName = cfg.getFromName() != null ? cfg.getFromName().trim() : "";
         if (fromAddr.isEmpty()) {
-            dispatchLog.record("EMAIL", provider, category, to, recipientName, finalSubject, bodyText,
+            dispatchLog.record("EMAIL", provider, category, to, recipientName, finalSubject, plainLogBody,
                     "NOT_CONFIGURED", "app.mail.from is empty", null, entityType, entityId, triggeredBy);
             log.debug("Email skipped: app.mail.from is empty");
             return;
         }
-        String html = buildHtml(fromName, heading, bodyText);
 
         executor.submit(() -> {
             try {
                 String respInfo = sendNow(provider, cfg, fromAddr, fromName, to, finalSubject, html, false);
-                dispatchLog.record("EMAIL", provider, category, to, recipientName, finalSubject, bodyText,
+                dispatchLog.record("EMAIL", provider, category, to, recipientName, finalSubject, plainLogBody,
                         "SENT", null, respInfo, entityType, entityId, triggeredBy);
                 log.info("Notification email sent to {} via {} (subject: {})", to, provider, finalSubject);
             } catch (Exception ex) {
-                dispatchLog.record("EMAIL", provider, category, to, recipientName, finalSubject, bodyText,
+                dispatchLog.record("EMAIL", provider, category, to, recipientName, finalSubject, plainLogBody,
                         "FAILED", ex.getMessage(), null, entityType, entityId, triggeredBy);
                 log.warn("Failed to send notification email to {} via {}: {}", to, provider, ex.getMessage());
             }
         });
     }
 
+    private String brandName() {
+        String n = props.getMail().getFromName();
+        return n != null && !n.isBlank() ? n.trim() : "Aarogyam";
+    }
+
     public String resolveProvider() {
         return resolveProvider(props.getMail());
+    }
+
+    public boolean isEmailConfigured() {
+        AppProperties.Mail cfg = props.getMail();
+        if (!cfg.isEnabled() || !hasText(cfg.getFrom())) return false;
+        String provider = resolveProvider(cfg);
+        return switch (provider) {
+            case "brevo" -> hasText(cfg.getBrevo().getApiKey()) && hasText(cfg.getBrevo().getApiUrl());
+            case "resend" -> hasText(cfg.getResend().getApiKey()) && hasText(cfg.getResend().getApiUrl());
+            default -> mailSenderProvider.getIfAvailable() != null;
+        };
     }
 
     private String resolveProvider(AppProperties.Mail cfg) {

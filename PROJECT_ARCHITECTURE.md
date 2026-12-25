@@ -59,12 +59,12 @@ AarogyamDiagnosticCentrer/
 │   └── src/main/
 │       ├── java/com/aarogyam/
 │       │   ├── AarogyamApplication.java  # Entry point + graceful in-process context restart hook
-│       │   ├── model/                # 31 JPA entities
-│       │   ├── repo/                 # 31 Spring Data JPA repositories
+│       │   ├── model/                # 32 JPA entities
+│       │   ├── repo/                 # 32 Spring Data JPA repositories
 │       │   └── web/                  # Controllers, services, security filters/interceptors, DB backup engine, WS
 │       └── resources/
 │           ├── application.properties
-│           └── db/changelog/         # Liquibase master YAML + 001–025 SQL migrations
+│           └── db/changelog/         # Liquibase master YAML + 001–028 SQL migrations
 └── frontend/
     ├── proxy.conf.json               # Local dev proxy (/api -> http://localhost:8081)
     └── src/
@@ -113,12 +113,15 @@ PostgreSQL is organized into **4 application schemas** (`cms`, `catalog`, `order
 | `023-zero-trust-sessions.sql` | Creates `admin.user_session` for DB-backed session tracking, UA/IP binding, and instant revocation |
 | `024-staff-two-factor-otp.sql` | Adds `two_factor_enabled` flag on `admin.admin_user` and creates `admin.login_otp_challenge` table for DB-backed Email OTP 2FA |
 | `025-message-dispatch-log.sql` | Creates `admin.message_dispatch_log` (permanent audit trail of all outgoing Email, SMS & WhatsApp messages with indexes) and seeds `BREVO_WHATSAPP` / `BREVO_SMS` lookup options |
+| `026-otp-challenge-channel.sql` | Adds `channel` (`EMAIL` / `SMS` / `WHATSAPP`) column on `admin.login_otp_challenge` for multi-channel 2FA OTP delivery |
+| `027-message-templates.sql` | Creates `admin.message_template` (DB-backed HTML/text templates for Email, SMS & WhatsApp triggers), seeds 6 polished templates, and grants `MANAGE_TEMPLATES` to `SUPER_ADMIN` |
+| `028-email-template-logo.sql` | Upgrades all 4 HTML email templates with `{{logoHtml}}` (uses `app.mail.logo-url` image when set, or a Gmail-safe bordered **AAROGYAM** badge by default) |
 
-### JPA Entities (31)
+### JPA Entities (32)
 - **`cms`:** `AdvantageItem`, `CollectionSlot`, `FaqItem`, `HeroOfferSlide`, `HomeSection`, `LookupOption`, `NavLink`, `PartnerModel`, `PincodeZone`, `ServiceableCity`, `SiteSetting`, `TrustMetric`, `WorkflowStep`
 - **`catalog`:** `CatalogCategory`, `HealthPackage`, `LabTest`, `PromoOffer`
 - **`orders`:** `Booking`, `CustomerNotification`, `Inquiry`, `PrescriptionRequest`
-- **`admin`:** `ActivityLog`, `AdminUser`, `DbBackupHistory`, `LoginOtpChallenge`, `MessageDispatchLog`, `MessagingConfig`, `RolePermission`, `StaffNotification`, `UiTheme`, `UserSession`
+- **`admin`:** `ActivityLog`, `AdminUser`, `DbBackupHistory`, `LoginOtpChallenge`, `MessageDispatchLog`, `MessageTemplate`, `MessagingConfig`, `RolePermission`, `StaffNotification`, `UiTheme`, `UserSession`
 
 ---
 
@@ -190,13 +193,13 @@ All runtime settings use `${ENV_VAR:default}` placeholders bound in [AppProperti
 ### Protected Staff / Admin APIs (`/api/admin/**` + WebSocket)
 | Area | Endpoints |
 |---|---|
-| **Auth** | `POST /api/admin/auth/login` (returns JWT or `requiresOtp` challenge), `POST /api/admin/auth/verify-otp`, `POST /api/admin/auth/resend-otp`, `GET /api/admin/auth/me`, `POST /api/admin/auth/logout`, `POST /api/admin/auth/change-password` |
+| **Auth** | `POST /api/admin/auth/login` (returns JWT or `requiresOtp` challenge with `availableChannels`: `EMAIL`, `SMS`, `WHATSAPP`), `POST /api/admin/auth/verify-otp`, `POST /api/admin/auth/resend-otp` (supports switching `channel`), `GET /api/admin/auth/me`, `POST /api/admin/auth/logout`, `POST /api/admin/auth/change-password` |
 | **Self-Service Profile & Themes** | `GET /api/admin/themes`, `GET/PUT /api/admin/profile`, `PUT /api/admin/profile/theme`, `GET /api/admin/profile/activity` |
 | **Staff Notifications** | `GET /api/admin/staff-notifications`, `PATCH .../staff-notifications/{id}/read`, `POST .../staff-notifications/read-all`, `DELETE .../staff-notifications/{id}`, **`WS /ws/staff-notifications?token=...`** |
 | **Dashboard & Lookups** | `GET /api/admin/overview`, `GET /api/admin/lookups`, `GET /api/admin/staff-options` |
 | **Bookings** | `GET /api/admin/bookings`, `PATCH .../assign`, `PATCH .../status`, `POST .../message-sent`, `POST .../auto-retry`, `DELETE .../{id}` |
 | **Prescriptions & Inquiries** | `GET/DELETE /api/admin/prescriptions`, `GET .../{id}/file`, `PATCH .../{id}/status`; `GET/DELETE /api/admin/inquiries`, `PATCH .../{id}/status` |
-| **Messages & Gateway** | `GET /api/admin/notifications`, `POST .../{id}/channel-sent`, `POST .../{id}/auto-retry`, `GET /api/admin/message-logs` (+ `/quota` daily free email limit/remaining/sent/failed summary, permission-filtered Email/SMS/WA dispatch history with full content viewer, filters & date range; `LOGIN_OTP` restricted to `SUPER_ADMIN`/`ADMIN`), `GET/PUT /api/admin/messaging-config`, `POST .../test` (tests WA + SMS + optional Email) |
+| **Messages & Gateway** | `GET /api/admin/notifications`, `POST .../{id}/channel-sent`, `POST .../{id}/auto-retry`, `GET /api/admin/message-logs` (+ `/quota` daily free email limit/remaining/sent/failed summary, permission-filtered Email/SMS/WA dispatch history with full content viewer, filters & date range; `LOGIN_OTP` restricted to `SUPER_ADMIN`/`ADMIN`), `GET /api/admin/message-templates`, `PUT .../{id}` (`MANAGE_TEMPLATES` only), `POST .../{id}/preview`, `GET/PUT /api/admin/messaging-config`, `POST .../test` (tests WA + SMS + optional Email) |
 | **Catalog CRUD** | `/api/admin/packages`, `/api/admin/tests`, `/api/admin/categories`, `/api/admin/offers` (`GET/POST/PUT/DELETE`) |
 | **CMS CRUD** | `/api/admin/cms/{settings,nav-links,home-sections,hero-slides,metrics,workflow-steps,advantages,faqs,partner-models,cities,slots}` (+ `home-sections/reorder`, `hero-slides/{id}/image`) |
 | **Users, Roles & Audit** | `GET/POST /api/admin/users`, `PUT /api/admin/users/{id}` (compulsory validated email & 10-digit mobile), `PATCH /api/admin/users/{id}/active`, `PATCH /api/admin/users/{id}/two-factor`, `GET /api/admin/role-permissions`, `PUT .../role-permissions/{roleCode}`, `GET /api/admin/activity-logs` |
@@ -209,14 +212,14 @@ All runtime settings use `${ENV_VAR:default}` placeholders bound in [AppProperti
 Roles stored in `admin.role_permission`: **`SUPER_ADMIN`**, **`ADMIN`**, **`PHLEBOTOMIST`**, **`LAB_TECHNICIAN`**, **`PATHOLOGIST`**.
 
 - **Page Keys:** `OVERVIEW`, `BOOKINGS`, `MESSAGES`, `PRESCRIPTIONS`, `INQUIRIES`, `PACKAGES`, `TESTS`, `CATEGORIES`, `OFFERS`, `CMS_SECTIONS`, `CMS_SETTINGS`, `CMS_CONTENT`, `USERS`, `AUDIT_LOGS`, `DB_BACKUP`
-- **Action Keys:** `ASSIGN_STAFF`, `UPDATE_ANY_STATUS`, `DELETE_BOOKING`, `AUTO_SEND`, `MANAGE_GATEWAY`, `CONFIRM_VISIT`, `MARK_SAMPLE_COLLECTED`, `MARK_PROCESSING`, `MARK_REPORT_READY`, `ADD_NOTES`, `MANAGE_PRESCRIPTIONS`, `REVIEW_PRESCRIPTIONS`, `DELETE_PRESCRIPTION`, `MANAGE_INQUIRIES`, `MANAGE_CATALOG`, `MANAGE_CMS`, `MANAGE_USERS`, `VIEW_AUDIT_LOGS`, `EXPORT_DATABASE`, `IMPORT_DATABASE`, `RESTART_BACKEND`
+- **Action Keys:** `ASSIGN_STAFF`, `UPDATE_ANY_STATUS`, `DELETE_BOOKING`, `AUTO_SEND`, `MANAGE_GATEWAY`, `MANAGE_TEMPLATES`, `CONFIRM_VISIT`, `MARK_SAMPLE_COLLECTED`, `MARK_PROCESSING`, `MARK_REPORT_READY`, `ADD_NOTES`, `MANAGE_PRESCRIPTIONS`, `REVIEW_PRESCRIPTIONS`, `DELETE_PRESCRIPTION`, `MANAGE_INQUIRIES`, `MANAGE_CATALOG`, `MANAGE_CMS`, `MANAGE_USERS`, `VIEW_AUDIT_LOGS`, `EXPORT_DATABASE`, `IMPORT_DATABASE`, `RESTART_BACKEND`
 
 ---
 
 ## 9. Frontend Architecture (Angular 19)
 
 - **Global Interceptors** ([app.config.ts](frontend/src/app/app.config.ts)):
-  - `loadingInterceptor` → [LoadingService](frontend/src/app/core/loading.service.ts) → [GlobalLoaderComponent](frontend/src/app/core/global-loader.component.ts) (glowing top progress bar + frosted-glass bottom-right status chip with context-aware copy for `Signing in...`, `Verifying OTP...`, `Sending OTP...`, `Saving changes...`, and `Loading...`; skips background polling URLs and `X-Skip-Loader`).
+  - `loadingInterceptor` → [LoadingService](frontend/src/app/core/loading.service.ts) → [GlobalLoaderComponent](frontend/src/app/core/global-loader.component.ts) (glowing top progress bar + compact light frosted-glass bottom-center pill shown only after `350ms` with friendly context-aware copy; skips background polling URLs and `X-Skip-Loader`).
   - `adminAuthExpiredInterceptor` → clears local session and redirects to `/staff/login?reason=session_expired` on `401`.
 - **Public Routes:** `/`, `/packages`, `/tests`, `/book`, `/reports`, `/partners`, `/contact`
 - **Staff Routes (`/staff`, guarded by `staffAuthGuard` + `staffRoleGuard`):**

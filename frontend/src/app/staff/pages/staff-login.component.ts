@@ -1,9 +1,16 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { retry, throwError, timer } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
 import { ADMIN_CONSTANTS } from '../../core/constant';
+
+interface OtpChannelOption {
+  code: 'EMAIL' | 'SMS' | 'WHATSAPP';
+  label: string;
+  configured: boolean;
+  maskedTarget: string;
+}
 
 @Component({
   selector: 'app-staff-login',
@@ -80,14 +87,40 @@ import { ADMIN_CONSTANTS } from '../../core/constant';
               <div class="err-banner">{{ loginError() }}</div>
             }
             <button type="submit" class="btn btn-primary" style="width:100%;padding:11px" [disabled]="busy()">
-              {{ busy() ? 'Verifying...' : 'Sign In to Staff Console' }}
+              {{ busy() ? 'Signing you in...' : 'Sign In to Staff Console' }}
             </button>
           </form>
         } @else {
           <h2>🔐 Two-Factor Verification</h2>
-          <p class="muted" style="margin:4px 0 14px">
-            We sent a {{ otpLength() }}-digit OTP to <b>{{ maskedEmail() }}</b>. Enter it below to finish signing in.
+          <p class="muted" style="margin:4px 0 12px">
+            We sent a {{ otpLength() }}-digit OTP via <b>{{ channelLabel(selectedChannel()) }}</b> to <b>{{ maskedTarget() }}</b>.
           </p>
+
+          @if (availableChannels().length > 0) {
+            <div class="ch-picker">
+              <div class="ch-label">Delivery Channel (switch to resend)</div>
+              <div class="ch-grid">
+                @for (ch of availableChannels(); track ch.code) {
+                  <button
+                    type="button"
+                    class="ch-btn"
+                    [class.active]="selectedChannel() === ch.code"
+                    [disabled]="busy() || !ch.configured || (ch.code !== selectedChannel() && cooldownLeft() > 0)"
+                    [title]="ch.configured ? ('Send OTP via ' + ch.label + ' to ' + ch.maskedTarget) : (ch.label + ' gateway not configured yet')"
+                    (click)="switchAndSendChannel(ch)"
+                  >
+                    <span class="ch-icon">{{ ch.code === 'EMAIL' ? '✉️' : (ch.code === 'WHATSAPP' ? '💬' : '📱') }}</span>
+                    <span class="ch-name">{{ ch.label }}</span>
+                    @if (!ch.configured) {
+                      <span class="ch-tag">Setup</span>
+                    } @else if (selectedChannel() === ch.code) {
+                      <span class="ch-tag ok">Sent</span>
+                    }
+                  </button>
+                }
+              </div>
+            </div>
+          }
 
           @if (otpNotice()) {
             <div class="ok-banner">{{ otpNotice() }}</div>
@@ -95,27 +128,32 @@ import { ADMIN_CONSTANTS } from '../../core/constant';
 
           <form (ngSubmit)="submitOtp()" class="login-form">
             <div>
-              <label>Email OTP Code *</label>
-              <input
-                [(ngModel)]="otpCode"
-                name="otpCode"
-                type="text"
-                inputmode="numeric"
-                autocomplete="one-time-code"
-                [attr.maxlength]="otpLength()"
-                placeholder="000000"
-                class="otp-input"
-                required
-              />
+              <label>Enter {{ otpLength() }}-Digit Code *</label>
+              <div class="otp-boxes" (paste)="onOtpPaste($event)">
+                @for (d of otpDigits(); track $index) {
+                  <input
+                    #otpBox
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="1"
+                    autocomplete="one-time-code"
+                    class="otp-box"
+                    [value]="d"
+                    (input)="onDigitInput($event, $index)"
+                    (keydown)="onDigitKeydown($event, $index)"
+                    [attr.aria-label]="'Digit ' + ($index + 1)"
+                  />
+                }
+              </div>
               <div class="otp-meta">
                 <span>Expires in: <b>{{ formatCountdown(expiresLeft()) }}</b></span>
                 <button
                   type="button"
                   class="resend-link"
-                  (click)="resendOtp()"
+                  (click)="resendOtp(selectedChannel())"
                   [disabled]="busy() || cooldownLeft() > 0"
                 >
-                  {{ cooldownLeft() > 0 ? ('Resend OTP in ' + cooldownLeft() + 's') : 'Resend OTP' }}
+                  {{ cooldownLeft() > 0 ? ('Resend in ' + cooldownLeft() + 's') : ('Resend via ' + channelLabel(selectedChannel())) }}
                 </button>
               </div>
             </div>
@@ -125,7 +163,7 @@ import { ADMIN_CONSTANTS } from '../../core/constant';
             }
 
             <button type="submit" class="btn btn-primary" style="width:100%;padding:11px" [disabled]="busy() || expiresLeft() === 0">
-              {{ busy() ? 'Verifying OTP...' : 'Verify OTP & Sign In' }}
+              {{ busy() ? 'Verifying code...' : 'Verify OTP & Sign In' }}
             </button>
             <button type="button" class="btn btn-outline" style="width:100%" (click)="backToLogin()" [disabled]="busy()">
               ← Back to Sign In
@@ -153,7 +191,7 @@ import { ADMIN_CONSTANTS } from '../../core/constant';
       border-radius: 16px;
       padding: 32px;
       width: 100%;
-      max-width: 440px;
+      max-width: 450px;
       box-shadow: 0 24px 60px rgba(0,0,0,0.35);
     }
     .login-brand {
@@ -181,18 +219,60 @@ import { ADMIN_CONSTANTS } from '../../core/constant';
       cursor: pointer;
     }
     .pwd-eye-btn:hover { color: #0F172A; }
-    .otp-input {
+    .ch-picker { margin-bottom: 12px; }
+    .ch-label { font-size: 0.72rem; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .ch-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .ch-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 9px 6px;
+      border-radius: 10px;
+      border: 1.5px solid #CBD5E1;
+      background: #F8FAFC;
+      color: #1E293B;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ch-btn:hover:not(:disabled) { border-color: var(--indigo-mid, #4E47B5); background: #EEF2FF; }
+    .ch-btn.active { border-color: var(--indigo); background: #EEF2FF; color: var(--indigo); box-shadow: 0 0 0 2px rgba(78,71,181,0.14); }
+    .ch-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .ch-icon { font-size: 1rem; line-height: 1.2; }
+    .ch-name { font-size: 0.78rem; font-weight: 700; }
+    .ch-tag { font-size: 0.62rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: #E2E8F0; color: #475569; }
+    .ch-tag.ok { background: #DCFCE7; color: #166534; }
+    .otp-boxes {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .otp-box {
+      width: 100%;
+      height: 50px;
+      padding: 0;
       text-align: center;
-      font-size: 1.5rem;
+      font-size: 1.35rem;
       font-weight: 800;
-      letter-spacing: 0.45em;
-      padding: 12px 14px;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 10px;
+      background: #F8FAFC;
+      color: #0F172A;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .otp-box:focus {
+      outline: none;
+      border-color: var(--indigo);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(78, 71, 181, 0.18);
     }
     .otp-meta {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-top: 8px;
+      margin-top: 10px;
       font-size: 0.78rem;
       color: #475569;
     }
@@ -212,6 +292,8 @@ import { ADMIN_CONSTANTS } from '../../core/constant';
   `]
 })
 export class StaffLoginComponent implements OnInit, OnDestroy {
+  @ViewChildren('otpBox') otpBoxes!: QueryList<ElementRef<HTMLInputElement>>;
+
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private api = inject(AdminApiService);
@@ -219,7 +301,6 @@ export class StaffLoginComponent implements OnInit, OnDestroy {
 
   username = '';
   password = '';
-  otpCode = '';
   busy = signal(false);
   showPassword = signal(false);
   loginError = signal('');
@@ -227,8 +308,11 @@ export class StaffLoginComponent implements OnInit, OnDestroy {
 
   otpStep = signal(false);
   challengeId = signal('');
-  maskedEmail = signal('');
+  selectedChannel = signal<'EMAIL' | 'SMS' | 'WHATSAPP'>('EMAIL');
+  maskedTarget = signal('');
+  availableChannels = signal<OtpChannelOption[]>([]);
   otpLength = signal<number>(ADMIN_CONSTANTS.LIMITS.OTP_LENGTH);
+  otpDigits = signal<string[]>(Array(ADMIN_CONSTANTS.LIMITS.OTP_LENGTH).fill(''));
   expiresLeft = signal(0);
   cooldownLeft = signal(0);
   otpNotice = signal('');
@@ -265,7 +349,6 @@ export class StaffLoginComponent implements OnInit, OnDestroy {
       retry({
         count: 2,
         delay: err => {
-          // Only retry genuine network / cold-start gateway errors (not structured 503 app errors like SMTP failure)
           const hasAppMessage = typeof err?.error?.message === 'string' && err.error.message.trim().length > 0;
           if (!hasAppMessage && (err?.status === 0 || err?.status === 502 || err?.status === 503 || err?.status === 504)) {
             return timer(2000);
@@ -278,13 +361,17 @@ export class StaffLoginComponent implements OnInit, OnDestroy {
         this.busy.set(false);
         this.password = '';
         if (res?.requiresOtp && res?.challengeId) {
+          const len = res.otpLength || ADMIN_CONSTANTS.LIMITS.OTP_LENGTH;
           this.challengeId.set(res.challengeId);
-          this.maskedEmail.set(res.maskedEmail || user);
-          this.otpLength.set(res.otpLength || ADMIN_CONSTANTS.LIMITS.OTP_LENGTH);
-          this.otpCode = '';
+          this.selectedChannel.set(res.channel || 'EMAIL');
+          this.maskedTarget.set(res.maskedTarget || res.maskedEmail || user);
+          this.availableChannels.set(Array.isArray(res.availableChannels) ? res.availableChannels : []);
+          this.otpLength.set(len);
+          this.otpDigits.set(Array(len).fill(''));
           this.otpNotice.set(res.message || '');
           this.otpStep.set(true);
           this.startTimers(res.expiresInSeconds || 300, res.resendCooldownSeconds || 30);
+          setTimeout(() => this.focusBox(0), 60);
           return;
         }
         this.router.navigateByUrl('/staff');
@@ -300,9 +387,56 @@ export class StaffLoginComponent implements OnInit, OnDestroy {
     });
   }
 
+  onDigitInput(evt: Event, idx: number) {
+    const input = evt.target as HTMLInputElement;
+    const digit = (input.value || '').replace(/\D/g, '').slice(-1);
+    input.value = digit;
+    this.otpDigits.update(arr => {
+      const next = [...arr];
+      next[idx] = digit;
+      return next;
+    });
+    this.loginError.set('');
+    if (digit && idx < this.otpLength() - 1) {
+      this.focusBox(idx + 1);
+    }
+    const full = this.otpDigits().join('');
+    if (full.length === this.otpLength() && !this.busy()) {
+      this.submitOtp();
+    }
+  }
+
+  onDigitKeydown(evt: KeyboardEvent, idx: number) {
+    if (evt.key === 'Backspace' && !this.otpDigits()[idx] && idx > 0) {
+      this.focusBox(idx - 1);
+    } else if (evt.key === 'ArrowLeft' && idx > 0) {
+      this.focusBox(idx - 1);
+    } else if (evt.key === 'ArrowRight' && idx < this.otpLength() - 1) {
+      this.focusBox(idx + 1);
+    }
+  }
+
+  onOtpPaste(evt: ClipboardEvent) {
+    const pasted = (evt.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, this.otpLength());
+    if (!pasted) return;
+    evt.preventDefault();
+    const next = Array(this.otpLength()).fill('');
+    for (let i = 0; i < pasted.length; i++) next[i] = pasted[i];
+    this.otpDigits.set(next);
+    this.focusBox(Math.min(pasted.length, this.otpLength() - 1));
+    if (pasted.length === this.otpLength() && !this.busy()) {
+      this.submitOtp();
+    }
+  }
+
+  private focusBox(idx: number) {
+    const el = this.otpBoxes?.toArray()?.[idx]?.nativeElement;
+    if (el) el.focus();
+  }
+
   submitOtp() {
-    const code = this.cleanField(this.otpCode).replace(/\s+/g, '');
-    if (!code || code.length < this.otpLength()) {
+    const code = this.otpDigits().join('');
+    if (code.length < this.otpLength()) {
       this.loginError.set(this.msgs.LOGIN_OTP_REQUIRED);
       return;
     }
@@ -321,16 +455,29 @@ export class StaffLoginComponent implements OnInit, OnDestroy {
     });
   }
 
-  resendOtp() {
+  switchAndSendChannel(ch: OtpChannelOption) {
+    if (!ch.configured) {
+      this.loginError.set(this.msgs.LOGIN_OTP_CHANNEL_NOT_READY);
+      return;
+    }
+    if (ch.code === this.selectedChannel()) return;
+    this.resendOtp(ch.code);
+  }
+
+  resendOtp(channel: 'EMAIL' | 'SMS' | 'WHATSAPP') {
     if (this.cooldownLeft() > 0 || !this.challengeId()) return;
     this.busy.set(true);
     this.loginError.set('');
-    this.api.resendOtp(this.challengeId()).subscribe({
+    this.api.resendOtp(this.challengeId(), channel).subscribe({
       next: res => {
         this.busy.set(false);
-        this.otpCode = '';
+        this.selectedChannel.set(res?.channel || channel);
+        if (res?.maskedTarget) this.maskedTarget.set(res.maskedTarget);
+        if (Array.isArray(res?.availableChannels)) this.availableChannels.set(res.availableChannels);
+        this.otpDigits.set(Array(this.otpLength()).fill(''));
         this.otpNotice.set(res?.message || '');
         this.startTimers(res?.expiresInSeconds || 300, res?.resendCooldownSeconds || 30);
+        setTimeout(() => this.focusBox(0), 60);
       },
       error: err => {
         this.busy.set(false);
@@ -343,9 +490,15 @@ export class StaffLoginComponent implements OnInit, OnDestroy {
     this.stopTimer();
     this.otpStep.set(false);
     this.challengeId.set('');
-    this.otpCode = '';
+    this.otpDigits.set(Array(this.otpLength()).fill(''));
     this.loginError.set('');
     this.otpNotice.set('');
+  }
+
+  channelLabel(code: string): string {
+    if (code === 'WHATSAPP') return 'WhatsApp';
+    if (code === 'SMS') return 'SMS';
+    return 'Email';
   }
 
   private startTimers(expiresSec: number, cooldownSec: number) {

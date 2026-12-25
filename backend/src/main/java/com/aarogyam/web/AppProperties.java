@@ -88,6 +88,7 @@ public class AppProperties {
         private int dailyWarnPercent = 80;
         private String from = "";
         private String fromName = "";
+        private String logoUrl = "";
         private String notifyStaffCategories = "";
         private final BrevoConfig brevo = new BrevoConfig();
         private final HttpEmailProvider resend = new HttpEmailProvider();
@@ -135,6 +136,8 @@ public class AppProperties {
         public void setFrom(String v) { this.from = v; }
         public String getFromName() { return fromName; }
         public void setFromName(String v) { this.fromName = v; }
+        public String getLogoUrl() { return logoUrl; }
+        public void setLogoUrl(String v) { this.logoUrl = v; }
         public String getNotifyStaffCategories() { return notifyStaffCategories; }
         public void setNotifyStaffCategories(String v) { this.notifyStaffCategories = v; }
         public BrevoConfig getBrevo() { return brevo; }

@@ -203,8 +203,8 @@ export class AdminApiService {
     );
   }
 
-  resendOtp(challengeId: string): Observable<any> {
-    return this.http.post<any>(ADMIN_REST_URLS.AUTH_RESEND_OTP, { challengeId });
+  resendOtp(challengeId: string, channel?: string): Observable<any> {
+    return this.http.post<any>(ADMIN_REST_URLS.AUTH_RESEND_OTP, { challengeId, channel });
   }
 
   private applyLoginSession(res: AdminUserSession) {
@@ -610,6 +610,15 @@ export class AdminApiService {
   }
   messageLogQuota(): Observable<Record<string, any>> {
     return this.get(ADMIN_REST_URLS.MESSAGE_LOG_QUOTA);
+  }
+  messageTemplates(): Observable<any[]> {
+    return this.get(ADMIN_REST_URLS.MESSAGE_TEMPLATES);
+  }
+  updateMessageTemplate(id: number, body: { name?: string; description?: string; subject?: string; bodyTemplate: string; active?: boolean }): Observable<any> {
+    return this.put(`${ADMIN_REST_URLS.MESSAGE_TEMPLATES}/${id}`, body);
+  }
+  previewMessageTemplate(id: number, draft?: { subject?: string; bodyTemplate?: string }): Observable<{ channel: string; subject: string; body: string }> {
+    return this.post(`${ADMIN_REST_URLS.MESSAGE_TEMPLATES}/${id}/preview`, draft || {});
   }
   getMessagingConfig(): Observable<any> { return this.get(ADMIN_REST_URLS.MESSAGING_CONFIG); }
   saveMessagingConfig(cfg: any): Observable<any> { return this.put(ADMIN_REST_URLS.MESSAGING_CONFIG, cfg); }

@@ -53,6 +53,7 @@ export const ADMIN_REST_URLS = {
   NOTIFICATIONS: resolveApiUrl('/api/admin/notifications'),
   MESSAGE_LOGS: resolveApiUrl('/api/admin/message-logs'),
   MESSAGE_LOG_QUOTA: resolveApiUrl('/api/admin/message-logs/quota'),
+  MESSAGE_TEMPLATES: resolveApiUrl('/api/admin/message-templates'),
   MESSAGING_CONFIG: resolveApiUrl('/api/admin/messaging-config'),
   MESSAGING_CONFIG_TEST: resolveApiUrl('/api/admin/messaging-config/test'),
   PACKAGES: resolveApiUrl('/api/admin/packages'),

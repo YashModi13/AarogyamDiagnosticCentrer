@@ -49,3 +49,9 @@ databaseChangeLog:
       file: db/changelog/024-staff-two-factor-otp.sql
   - include:
       file: db/changelog/025-message-dispatch-log.sql
+  - include:
+      file: db/changelog/026-otp-challenge-channel.sql
+  - include:
+      file: db/changelog/027-message-templates.sql
+  - include:
+      file: db/changelog/028-email-template-logo.sql

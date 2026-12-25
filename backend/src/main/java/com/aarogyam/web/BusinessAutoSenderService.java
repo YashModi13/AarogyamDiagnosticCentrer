@@ -1,5 +1,6 @@
 package com.aarogyam.web;
 
+import com.aarogyam.model.AdminUser;
 import com.aarogyam.model.Booking;
 import com.aarogyam.model.CustomerNotification;
 import com.aarogyam.model.MessagingConfig;
@@ -31,6 +32,7 @@ public class BusinessAutoSenderService {
     private final ObjectMapper json;
     private final MessageDispatchLogService dispatchLog;
     private final EmailNotificationService emailService;
+    private final MessageTemplateService templateService;
     private final HttpClient http;
 
     public BusinessAutoSenderService(
@@ -40,7 +42,8 @@ public class BusinessAutoSenderService {
             AppProperties props,
             ObjectMapper json,
             MessageDispatchLogService dispatchLog,
-            EmailNotificationService emailService) {
+            EmailNotificationService emailService,
+            MessageTemplateService templateService) {
         this.configRepo = configRepo;
         this.notifications = notifications;
         this.bookings = bookings;
@@ -48,6 +51,7 @@ public class BusinessAutoSenderService {
         this.json = json;
         this.dispatchLog = dispatchLog;
         this.emailService = emailService;
+        this.templateService = templateService;
         long timeoutMs = Math.max(2000L, props.getMail().getHttpTimeoutMs());
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(timeoutMs))
@@ -152,6 +156,85 @@ public class BusinessAutoSenderService {
             result.put("email", emailService.sendTestEmail(email.trim(), "Aarogyam Test Notification", text, triggeredBy));
         }
         return result;
+    }
+
+    public boolean isWhatsappConfigured() {
+        MessagingConfig cfg = currentConfig();
+        String provider = nz(cfg.getWhatsappProvider()).toUpperCase();
+        return switch (provider) {
+            case "BREVO_WHATSAPP" -> (!nz(cfg.getWhatsappApiToken()).isBlank() || !nz(props.getMail().getBrevo().getApiKey()).isBlank())
+                    && !nz(props.getMail().getBrevo().getWhatsappApiUrl()).isBlank()
+                    && (!nz(cfg.getWhatsappPhoneNumberId()).isBlank()
+                        || !nz(props.getMail().getBrevo().getWhatsappSenderNumber()).isBlank()
+                        || !nz(cfg.getBusinessPhone()).isBlank());
+            case "META_CLOUD_API" -> !nz(cfg.getWhatsappPhoneNumberId()).isBlank() && !nz(cfg.getWhatsappApiToken()).isBlank();
+            case "CUSTOM_WEBHOOK" -> !nz(cfg.getWhatsappWebhookUrl()).isBlank();
+            default -> false;
+        };
+    }
+
+    public boolean isSmsConfigured() {
+        MessagingConfig cfg = currentConfig();
+        String provider = nz(cfg.getSmsProvider()).toUpperCase();
+        return switch (provider) {
+            case "BREVO_SMS" -> (!nz(cfg.getSmsGatewayToken()).isBlank() || !nz(props.getMail().getBrevo().getApiKey()).isBlank())
+                    && !nz(props.getMail().getBrevo().getSmsApiUrl()).isBlank();
+            case "ANDROID_SMS_GATEWAY", "CUSTOM_WEBHOOK" -> !nz(cfg.getSmsGatewayUrl()).isBlank();
+            case "FAST2SMS" -> !nz(cfg.getSmsGatewayToken()).isBlank();
+            default -> false;
+        };
+    }
+
+    /** Sends a login 2FA OTP via SMS or WHATSAPP and logs it with masked OTP digits. */
+    public void sendLoginOtpViaChannel(String channel, AdminUser user, String otp, int expireMinutes) {
+        MessagingConfig cfg = currentConfig();
+        String ch = "WHATSAPP".equalsIgnoreCase(channel) ? "WHATSAPP" : "SMS";
+        String recipient10 = clean10(user.getPhone());
+        if (recipient10.length() != 10) {
+            throw new IllegalStateException("No valid 10-digit mobile number is saved on your account for " + ch + " OTP.");
+        }
+        String fullPhone = props.getWhatsappCountryCode() + recipient10;
+        String brand = !nz(props.getMail().getFromName()).isBlank() ? nz(props.getMail().getFromName()) : "Aarogyam Diagnostic Centre";
+        String subject = brand + " — Login Verification OTP";
+        String fallbackText = "Your " + brand + " login OTP is " + otp + ". Valid for " + expireMinutes + " minutes. Do not share this code with anyone.";
+        var rendered = templateService.render(
+                "WHATSAPP".equals(ch) ? "LOGIN_OTP_WHATSAPP" : "LOGIN_OTP_SMS",
+                Map.of(
+                        "brand", brand,
+                        "fullName", !nz(user.getFullName()).isBlank() ? nz(user.getFullName()) : "Staff Member",
+                        "otp", otp,
+                        "expireMinutes", String.valueOf(expireMinutes)),
+                false,
+                subject,
+                fallbackText);
+        String realText = rendered.body();
+        String maskedText = "2FA Login Verification OTP (******) sent via " + ch + " to +" + fullPhone + ". Valid for " + expireMinutes + " minutes.";
+
+        CustomerNotification dummyNotif = new CustomerNotification();
+        dummyNotif.setBookingId(0L);
+        dummyNotif.setPhone(recipient10);
+        dummyNotif.setPatientName(nz(user.getFullName()));
+        dummyNotif.setStatus("LOGIN_OTP");
+        dummyNotif.setTitle(subject);
+        dummyNotif.setMessage(realText);
+
+        String provider = "WHATSAPP".equals(ch)
+                ? (nz(cfg.getWhatsappProvider()).isBlank() ? "NONE" : nz(cfg.getWhatsappProvider()).toUpperCase())
+                : (nz(cfg.getSmsProvider()).isBlank() ? "NONE" : nz(cfg.getSmsProvider()).toUpperCase());
+
+        SendOutcome out = "WHATSAPP".equals(ch)
+                ? sendWhatsapp(cfg, null, dummyNotif, fullPhone)
+                : sendSms(cfg, null, dummyNotif, recipient10, fullPhone);
+
+        dispatchLog.record(ch, provider, "LOGIN_OTP", "+" + fullPhone, user.getFullName(),
+                subject, maskedText, mapLogStatus(out),
+                out.sent() ? null : out.infoOrError(),
+                out.sent() ? out.infoOrError() : null,
+                "AUTH", user.getId(), "SYSTEM");
+
+        if (!out.sent()) {
+            throw new IllegalStateException(out.infoOrError());
+        }
     }
 
     private SendOutcome sendWhatsapp(MessagingConfig cfg, Booking b, CustomerNotification n, String fullPhone) {

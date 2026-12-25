@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,9 +27,9 @@ import org.springframework.web.bind.annotation.*;
 public class AdminAuthController {
     private static final SecureRandom OTP_RNG = new SecureRandom();
 
-    public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
+    public record LoginRequest(@NotBlank String username, @NotBlank String password, String channel) {}
     public record VerifyOtpRequest(@NotBlank String challengeId, @NotBlank String otp) {}
-    public record ResendOtpRequest(@NotBlank String challengeId) {}
+    public record ResendOtpRequest(@NotBlank String challengeId, String channel) {}
     public record ChangePasswordRequest(@NotBlank String currentPassword, @NotBlank String newPassword) {}
 
     private final AdminUserRepository users;
@@ -38,6 +39,7 @@ public class AdminAuthController {
     private final AdminSessionService sessions;
     private final StaffNotificationService staffNotifications;
     private final EmailNotificationService emailService;
+    private final BusinessAutoSenderService autoSender;
     private final AuditLogService audit;
     private final AppProperties props;
 
@@ -49,6 +51,7 @@ public class AdminAuthController {
             AdminSessionService sessions,
             StaffNotificationService staffNotifications,
             EmailNotificationService emailService,
+            BusinessAutoSenderService autoSender,
             AuditLogService audit,
             AppProperties props) {
         this.users = users;
@@ -58,6 +61,7 @@ public class AdminAuthController {
         this.sessions = sessions;
         this.staffNotifications = staffNotifications;
         this.emailService = emailService;
+        this.autoSender = autoSender;
         this.audit = audit;
         this.props = props;
     }
@@ -114,6 +118,7 @@ public class AdminAuthController {
         // Two-Factor Auth gate (controlled by BOTH global app.two-factor.enabled AND per-user twoFactorEnabled)
         AppProperties.TwoFactor tf = props.getTwoFactor();
         if (tf.isEnabled() && u.isTwoFactorEnabled()) {
+            String channel = chooseInitialChannel(req.channel(), u);
             otpRepo.consumeAllForUser(u.getId());
             String challengeId = UUID.randomUUID().toString();
             String otp = generateOtp(tf.getOtpLength());
@@ -123,6 +128,7 @@ public class AdminAuthController {
             ch.setChallengeId(challengeId);
             ch.setUserId(u.getId());
             ch.setEmail(u.getUsername());
+            ch.setChannel(channel);
             ch.setOtpHash(hashOtp(challengeId, otp));
             ch.setUaHash(AdminSessionService.hashUserAgent(httpReq));
             ch.setIpSubnetHash(AdminSessionService.hashIpSubnet(AdminSessionService.resolveClientIp(httpReq)));
@@ -134,7 +140,7 @@ public class AdminAuthController {
             otpRepo.save(ch);
 
             try {
-                emailService.sendLoginOtpEmail(u.getUsername(), u.getFullName(), otp, expireMins);
+                dispatchOtp(channel, u, otp, expireMins);
             } catch (IllegalStateException ex) {
                 ch.setConsumed(true);
                 otpRepo.save(ch);
@@ -142,14 +148,19 @@ public class AdminAuthController {
                         .body(Map.of("message", ex.getMessage()));
             }
 
+            String target = maskedTargetFor(channel, u);
             Map<String, Object> pending = new LinkedHashMap<>();
             pending.put("requiresOtp", true);
             pending.put("challengeId", challengeId);
+            pending.put("channel", channel);
             pending.put("maskedEmail", maskEmail(u.getUsername()));
+            pending.put("maskedPhone", maskPhone(u.getPhone()));
+            pending.put("maskedTarget", target);
+            pending.put("availableChannels", buildAvailableChannels(u));
             pending.put("otpLength", tf.getOtpLength());
             pending.put("expiresInSeconds", expireMins * 60);
             pending.put("resendCooldownSeconds", tf.getResendCooldownSeconds());
-            pending.put("message", "OTP sent to " + maskEmail(u.getUsername()));
+            pending.put("message", "OTP sent via " + channelLabel(channel) + " to " + target);
             return ResponseEntity.ok(pending);
         }
 
@@ -213,7 +224,7 @@ public class AdminAuthController {
 
         ch.setConsumed(true);
         otpRepo.save(ch);
-        return issueAuthenticatedSession(userOpt.get(), httpReq, "LOGIN_2FA_VERIFIED");
+        return issueAuthenticatedSession(userOpt.get(), httpReq, "LOGIN_2FA_VERIFIED_" + ch.getChannel());
     }
 
     @PostMapping("/resend-otp")
@@ -241,31 +252,116 @@ public class AdminAuthController {
                     .body(Map.of("message", "Maximum OTP resend limit reached. Please sign in again."));
         }
 
+        var userOpt = users.findById(ch.getUserId()).filter(AdminUser::isActive);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Account inactive."));
+        }
+        AdminUser u = userOpt.get();
+        String channel = req.channel() != null && !req.channel().isBlank()
+                ? normalizeChannel(req.channel())
+                : normalizeChannel(ch.getChannel());
+
+        if (!isChannelAvailableFor(channel, u)) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("message", channelLabel(channel) + " OTP is not configured yet. Please select another channel."));
+        }
+
         LocalDateTime now = LocalDateTime.now();
         String newOtp = generateOtp(tf.getOtpLength());
         int expireMins = Math.max(1, tf.getOtpExpireMinutes());
+        ch.setChannel(channel);
         ch.setOtpHash(hashOtp(challengeId, newOtp));
         ch.setAttempts(0);
         ch.setResendCount(ch.getResendCount() + 1);
         ch.setExpiresAt(now.plusMinutes(expireMins));
         otpRepo.save(ch);
 
-        var userOpt = users.findById(ch.getUserId()).filter(AdminUser::isActive);
-        if (userOpt.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Account inactive."));
-        }
         try {
-            emailService.sendLoginOtpEmail(userOpt.get().getUsername(), userOpt.get().getFullName(), newOtp, expireMins);
+            dispatchOtp(channel, u, newOtp, expireMins);
         } catch (IllegalStateException ex) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", ex.getMessage()));
         }
 
-        return ResponseEntity.ok(Map.of(
-                "resent", true,
-                "maskedEmail", maskEmail(userOpt.get().getUsername()),
-                "expiresInSeconds", expireMins * 60,
-                "resendCooldownSeconds", tf.getResendCooldownSeconds(),
-                "message", "A new OTP has been sent to " + maskEmail(userOpt.get().getUsername())));
+        String target = maskedTargetFor(channel, u);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("resent", true);
+        body.put("channel", channel);
+        body.put("maskedEmail", maskEmail(u.getUsername()));
+        body.put("maskedPhone", maskPhone(u.getPhone()));
+        body.put("maskedTarget", target);
+        body.put("availableChannels", buildAvailableChannels(u));
+        body.put("expiresInSeconds", expireMins * 60);
+        body.put("resendCooldownSeconds", tf.getResendCooldownSeconds());
+        body.put("message", "New OTP sent via " + channelLabel(channel) + " to " + target);
+        return ResponseEntity.ok(body);
+    }
+
+    private String chooseInitialChannel(String requested, AdminUser u) {
+        if (requested != null && !requested.isBlank()) {
+            String norm = normalizeChannel(requested);
+            if (isChannelAvailableFor(norm, u)) return norm;
+        }
+        if (isChannelAvailableFor("EMAIL", u)) return "EMAIL";
+        if (isChannelAvailableFor("WHATSAPP", u)) return "WHATSAPP";
+        if (isChannelAvailableFor("SMS", u)) return "SMS";
+        return "EMAIL";
+    }
+
+    private void dispatchOtp(String channel, AdminUser u, String otp, int expireMins) {
+        if ("SMS".equals(channel) || "WHATSAPP".equals(channel)) {
+            autoSender.sendLoginOtpViaChannel(channel, u, otp, expireMins);
+        } else {
+            emailService.sendLoginOtpEmail(u.getUsername(), u.getFullName(), otp, expireMins);
+        }
+    }
+
+    private boolean isChannelAvailableFor(String channel, AdminUser u) {
+        return switch (channel) {
+            case "SMS" -> autoSender.isSmsConfigured() && hasValidPhone(u.getPhone());
+            case "WHATSAPP" -> autoSender.isWhatsappConfigured() && hasValidPhone(u.getPhone());
+            default -> emailService.isEmailConfigured() && u.getUsername() != null && u.getUsername().contains("@");
+        };
+    }
+
+    private List<Map<String, Object>> buildAvailableChannels(AdminUser u) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        out.add(Map.of(
+                "code", "EMAIL",
+                "label", "Email",
+                "configured", isChannelAvailableFor("EMAIL", u),
+                "maskedTarget", maskEmail(u.getUsername())));
+        out.add(Map.of(
+                "code", "SMS",
+                "label", "SMS",
+                "configured", isChannelAvailableFor("SMS", u),
+                "maskedTarget", maskPhone(u.getPhone())));
+        out.add(Map.of(
+                "code", "WHATSAPP",
+                "label", "WhatsApp",
+                "configured", isChannelAvailableFor("WHATSAPP", u),
+                "maskedTarget", maskPhone(u.getPhone())));
+        return out;
+    }
+
+    private static String normalizeChannel(String raw) {
+        String c = raw != null ? raw.trim().toUpperCase() : "EMAIL";
+        if ("SMS".equals(c) || "WHATSAPP".equals(c)) return c;
+        return "EMAIL";
+    }
+
+    private static String channelLabel(String channel) {
+        if ("WHATSAPP".equals(channel)) return "WhatsApp";
+        if ("SMS".equals(channel)) return "SMS";
+        return "Email";
+    }
+
+    private String maskedTargetFor(String channel, AdminUser u) {
+        return "EMAIL".equals(channel) ? maskEmail(u.getUsername()) : maskPhone(u.getPhone());
+    }
+
+    private static boolean hasValidPhone(String phone) {
+        String d = phone != null ? phone.replaceAll("\\D", "") : "";
+        return d.length() >= 10;
     }
 
     private ResponseEntity<Map<String, Object>> issueAuthenticatedSession(AdminUser u, HttpServletRequest httpReq, String auditAction) {
@@ -416,6 +512,13 @@ public class AdminAuthController {
         String domain = email.substring(at);
         String shown = local.length() <= 2 ? local.substring(0, 1) : local.substring(0, 2);
         return shown + "***" + domain;
+    }
+
+    private String maskPhone(String phone) {
+        String d = phone != null ? phone.replaceAll("\\D", "") : "";
+        if (d.length() < 4) return "******";
+        String last4 = d.substring(d.length() - 4);
+        return "+" + props.getWhatsappCountryCode() + " ******" + last4;
     }
 
     static String cleanText(String s) {

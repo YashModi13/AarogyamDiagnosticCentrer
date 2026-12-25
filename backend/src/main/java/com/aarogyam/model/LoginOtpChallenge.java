@@ -16,6 +16,9 @@ public class LoginOtpChallenge {
     @Column(nullable = false, length = 120)
     private String email;
 
+    @Column(nullable = false, length = 20)
+    private String channel = "EMAIL";
+
     @Column(name = "otp_hash", nullable = false, length = 128)
     private String otpHash;
 
@@ -49,6 +52,8 @@ public class LoginOtpChallenge {
     public void setUserId(Long v) { this.userId = v; }
     public String getEmail() { return email; }
     public void setEmail(String v) { this.email = v; }
+    public String getChannel() { return channel; }
+    public void setChannel(String v) { this.channel = v; }
     public String getOtpHash() { return otpHash; }
     public void setOtpHash(String v) { this.otpHash = v; }
     public String getUaHash() { return uaHash; }

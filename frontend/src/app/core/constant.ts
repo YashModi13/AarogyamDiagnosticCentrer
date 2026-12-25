@@ -52,23 +52,23 @@ export const APP_CONSTANTS = {
     NOTIFICATION_POLL_MS: 15000
   },
   LOADER: {
-    SHOW_DELAY_MS: 220,
+    SHOW_DELAY_MS: 350,
     SKIP_HEADER: 'X-Skip-Loader',
     SKIP_URLS: [
       '/api/test/keep-alive',
       '/api/admin/staff-notifications',
       '/api/notifications'
     ] as string[],
-    MESSAGE: 'Loading...',
-    SUB_MESSAGE: 'Syncing with server',
+    MESSAGE: 'Please wait...',
+    SUB_MESSAGE: 'Loading your view',
     WRITE_MESSAGE: 'Saving changes...',
-    WRITE_SUB_MESSAGE: 'Updating records securely',
-    AUTH_LOGIN_MESSAGE: 'Signing in...',
-    AUTH_LOGIN_SUB_MESSAGE: 'Verifying your credentials',
-    AUTH_OTP_MESSAGE: 'Verifying OTP...',
-    AUTH_OTP_SUB_MESSAGE: 'Checking your security code',
+    WRITE_SUB_MESSAGE: 'Almost done',
+    AUTH_LOGIN_MESSAGE: 'Signing you in...',
+    AUTH_LOGIN_SUB_MESSAGE: 'Checking your details',
+    AUTH_OTP_MESSAGE: 'Verifying code...',
+    AUTH_OTP_SUB_MESSAGE: 'Confirming your identity',
     AUTH_RESEND_MESSAGE: 'Sending OTP...',
-    AUTH_RESEND_SUB_MESSAGE: 'Delivering a new code to your email'
+    AUTH_RESEND_SUB_MESSAGE: 'Check your inbox or phone'
   },
   RX_ACCEPT: '.jpg,.jpeg,.png,.webp,.pdf',
   DEFAULT_CURRENCY: 'INR' as 'INR' | 'USD'
@@ -193,7 +193,7 @@ export const ADMIN_CONSTANTS = {
       'CMS_SECTIONS', 'CMS_SETTINGS', 'CMS_CONTENT', 'USERS', 'AUDIT_LOGS', 'DB_BACKUP'
     ] as string[],
     ACTIONS: [
-      'ASSIGN_STAFF', 'UPDATE_ANY_STATUS', 'DELETE_BOOKING', 'AUTO_SEND', 'MANAGE_GATEWAY',
+      'ASSIGN_STAFF', 'UPDATE_ANY_STATUS', 'DELETE_BOOKING', 'AUTO_SEND', 'MANAGE_GATEWAY', 'MANAGE_TEMPLATES',
       'CONFIRM_VISIT', 'MARK_SAMPLE_COLLECTED', 'MARK_PROCESSING', 'MARK_REPORT_READY', 'ADD_NOTES',
       'MANAGE_PRESCRIPTIONS', 'REVIEW_PRESCRIPTIONS', 'DELETE_PRESCRIPTION', 'MANAGE_INQUIRIES',
       'MANAGE_CATALOG', 'MANAGE_CMS', 'MANAGE_USERS', 'VIEW_AUDIT_LOGS',
@@ -298,15 +298,20 @@ export const ADMIN_CONSTANTS = {
     USER_PASSWORD_REQUIRED: 'Password is required for new staff users.',
     USER_SAVE_ERROR: 'Could not save user.',
     LOGIN_FIELDS_REQUIRED: 'Please enter both Email ID and password.',
-    LOGIN_OTP_REQUIRED: 'Enter the 6-digit OTP sent to your email.',
+    LOGIN_OTP_REQUIRED: 'Enter the 6-digit verification code.',
     LOGIN_OTP_INVALID: 'Invalid or expired OTP.',
-    LOGIN_OTP_RESEND_ERROR: 'Could not resend OTP.',
+    LOGIN_OTP_RESEND_ERROR: 'Could not send OTP via this channel.',
+    LOGIN_OTP_CHANNEL_NOT_READY: 'This channel is not configured yet. Ask Super Admin to enable it in Messages.',
     LOGIN_SERVER_UNREACHABLE: 'Unable to reach server (starting up or network issue). Wait 5 seconds and tap Sign In again.',
     LOGIN_INVALID_CREDS: 'Invalid credentials or inactive account.',
     MSG_LOGS_EMPTY: 'No outgoing message logs match these filters.',
     MSG_LOGS_LOAD_ERROR: 'Could not load message dispatch logs.',
     MSG_CONFIG_SAVED: 'Saved Business Sender Config',
     EMAIL_QUOTA_NEAR_LIMIT: 'Reminder: You are nearing today’s free email limit. Reserve remaining emails for critical 2FA OTP logins.',
-    EMAIL_QUOTA_REACHED: 'Daily free email limit reached! Outgoing emails (including 2FA OTPs) may be rejected until quota resets or you upgrade your Brevo plan.'
+    EMAIL_QUOTA_REACHED: 'Daily free email limit reached! Outgoing emails (including 2FA OTPs) may be rejected until quota resets or you upgrade your Brevo plan.',
+    TEMPLATE_SAVED: 'Template updated successfully.',
+    TEMPLATE_SAVE_ERROR: 'Could not save template.',
+    TEMPLATE_BODY_REQUIRED: 'Template body cannot be empty.',
+    TEMPLATE_READ_ONLY: 'Only SUPER_ADMIN (or roles granted MANAGE_TEMPLATES) can edit templates.'
   }
 } as const;
