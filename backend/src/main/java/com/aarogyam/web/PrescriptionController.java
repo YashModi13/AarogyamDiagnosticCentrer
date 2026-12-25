@@ -51,8 +51,9 @@ public class PrescriptionController {
         if (file == null || file.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Please upload a prescription file (JPG, PNG, WEBP, or PDF)."));
         }
-        if (file.getSize() > MAX_RX_BYTES) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Prescription file must be 10 MB or smaller."));
+        long maxRx = props.getUpload().getMaxRxBytes();
+        if (file.getSize() > maxRx) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Prescription file must be " + (maxRx / (1024 * 1024)) + " MB or smaller."));
         }
         String contentType = file.getContentType() != null ? file.getContentType().toLowerCase() : "";
         if (!ALLOWED_TYPES.contains(contentType)) {

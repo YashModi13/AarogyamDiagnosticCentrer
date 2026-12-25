@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Configuration
 @RestControllerAdvice
@@ -36,17 +37,7 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        String activeCors = props.activeEnv().getCorsOrigin();
-        if (activeCors == null || activeCors.isBlank()) {
-            activeCors = props.getCorsOrigin();
-        }
-        if (activeCors == null || activeCors.isBlank()) {
-            activeCors = "http://localhost:4200,http://localhost:4300";
-        }
-        String[] origins = java.util.Arrays.stream(activeCors.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toArray(String[]::new);
+        String[] origins = props.effectiveCorsOrigins();
         registry.addMapping("/api/**")
                 .allowedOriginPatterns(origins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
@@ -67,6 +58,12 @@ public class WebConfig implements WebMvcConfigurer {
         Map<String, String> errors = new HashMap<>();
         ex.getBindingResult().getFieldErrors().forEach(f -> errors.put(f.getField(), f.getDefaultMessage()));
         return errors;
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Map<String, String> handleNotFound(NoResourceFoundException ex) {
+        return Map.of("message", "Resource not found.");
     }
 
     @ExceptionHandler(Exception.class)

@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
-import { ADMIN_REST_URLS, REST_URLS } from '../../core/rest.url';
+import { ADMIN_REST_URLS, REST_URLS, WS_URLS } from '../../core/rest.url';
 import { ADMIN_CONSTANTS } from '../../core/constant';
 
 export type StaffRole = 'SUPER_ADMIN' | 'ADMIN' | 'PHLEBOTOMIST' | 'LAB_TECHNICIAN' | 'PATHOLOGIST';
@@ -94,6 +94,15 @@ export class AdminApiService {
   activeTheme = signal<UiTheme | null>(this.loadSession()?.activeTheme || null);
   staffUnreadCount = signal<number>(0);
   recentStaffNotifications = signal<StaffNotification[]>([]);
+  wsConnected = signal<boolean>(false);
+  liveToast = signal<StaffNotification | null>(null);
+
+  private ws: WebSocket | null = null;
+  private wsPingTimer: any;
+  private wsReconnectTimer: any;
+  private wsReconnectAttempt = 0;
+  private wsManuallyClosed = false;
+  private toastTimer: any;
 
   role = computed(() => (this.session()?.role || '').toUpperCase());
   isSuperAdmin = computed(() => this.role() === 'SUPER_ADMIN');
@@ -206,14 +215,120 @@ export class AdminApiService {
   }
 
   clearLocalSession() {
+    this.disconnectNotificationSocket();
     this.session.set(null);
     this.activeTheme.set(null);
     this.staffUnreadCount.set(0);
     this.recentStaffNotifications.set([]);
+    this.liveToast.set(null);
     try {
       localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN);
       localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER);
     } catch {}
+  }
+
+  connectNotificationSocket() {
+    if (typeof WebSocket === 'undefined') return;
+    const token = this.session()?.token;
+    if (!token) return;
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+
+    this.wsManuallyClosed = false;
+    const url = `${WS_URLS.STAFF_NOTIFICATIONS()}?token=${encodeURIComponent(token)}`;
+    try {
+      const sock = new WebSocket(url);
+      this.ws = sock;
+
+      sock.onopen = () => {
+        this.wsConnected.set(true);
+        this.wsReconnectAttempt = 0;
+        if (this.wsPingTimer) clearInterval(this.wsPingTimer);
+        this.wsPingTimer = setInterval(() => {
+          if (sock.readyState === WebSocket.OPEN) sock.send('PING');
+        }, ADMIN_CONSTANTS.TIMING.WS_PING_MS);
+      };
+
+      sock.onmessage = evt => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg?.type === 'NOTIFICATION' && msg.notification) {
+            const incoming: StaffNotification = msg.notification;
+            const list = this.recentStaffNotifications();
+            if (!list.some(item => item.id === incoming.id)) {
+              this.recentStaffNotifications.set(
+                [incoming, ...list].slice(0, ADMIN_CONSTANTS.LIMITS.MAX_RECENT_NOTIFICATIONS)
+              );
+            }
+            if (typeof msg.unreadCount === 'number') {
+              this.staffUnreadCount.set(msg.unreadCount);
+            }
+            this.showLiveToast(incoming);
+          } else if (msg?.type === 'UNREAD_COUNT' && typeof msg.unreadCount === 'number') {
+            this.staffUnreadCount.set(msg.unreadCount);
+            if (msg.unreadCount === 0) {
+              this.recentStaffNotifications.set(this.recentStaffNotifications().map(n => ({ ...n, read: true })));
+            }
+          }
+        } catch {}
+      };
+
+      sock.onclose = () => {
+        this.wsConnected.set(false);
+        this.ws = null;
+        if (this.wsPingTimer) { clearInterval(this.wsPingTimer); this.wsPingTimer = null; }
+        if (!this.wsManuallyClosed && this.session()?.token) {
+          this.scheduleWsReconnect();
+        }
+      };
+
+      sock.onerror = () => {
+        try { sock.close(); } catch {}
+      };
+    } catch {
+      this.wsConnected.set(false);
+      this.scheduleWsReconnect();
+    }
+  }
+
+  disconnectNotificationSocket() {
+    this.wsManuallyClosed = true;
+    this.wsConnected.set(false);
+    if (this.wsReconnectTimer) { clearTimeout(this.wsReconnectTimer); this.wsReconnectTimer = null; }
+    if (this.wsPingTimer) { clearInterval(this.wsPingTimer); this.wsPingTimer = null; }
+    if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = null; }
+    if (this.ws) {
+      try { this.ws.close(); } catch {}
+      this.ws = null;
+    }
+  }
+
+  dismissLiveToast() {
+    if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = null; }
+    this.liveToast.set(null);
+  }
+
+  private showLiveToast(n: StaffNotification) {
+    this.liveToast.set(n);
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.liveToast.set(null);
+    }, ADMIN_CONSTANTS.TIMING.LIVE_TOAST_MS);
+  }
+
+  private scheduleWsReconnect() {
+    if (this.wsReconnectTimer) clearTimeout(this.wsReconnectTimer);
+    const delay = Math.min(
+      ADMIN_CONSTANTS.TIMING.WS_RECONNECT_BASE_MS * Math.pow(2, this.wsReconnectAttempt),
+      ADMIN_CONSTANTS.TIMING.WS_RECONNECT_MAX_MS
+    );
+    this.wsReconnectAttempt++;
+    this.wsReconnectTimer = setTimeout(() => {
+      if (this.session()?.token && !this.wsManuallyClosed) {
+        this.connectNotificationSocket();
+      }
+    }, delay);
   }
 
   verifySession(onExpired?: () => void) {
@@ -370,11 +485,11 @@ export class AdminApiService {
   }
 
   databaseSummary(): Observable<any> {
-    return this.get(`${ADMIN_REST_URLS.DATABASE}/summary`);
+    return this.get(ADMIN_REST_URLS.DATABASE_SUMMARY);
   }
   databaseHistoryPage(limit: number, offset: number, type = 'ALL'): Observable<PagedResult<any>> {
     const params = new HttpParams().set('limit', limit).set('offset', offset).set('type', type);
-    return this.get(`${ADMIN_REST_URLS.DATABASE}/history`, params);
+    return this.get(ADMIN_REST_URLS.DATABASE_HISTORY, params);
   }
   exportDatabase(
     schemas?: string[],
@@ -397,7 +512,7 @@ export class AdminApiService {
         if (v !== undefined) params = params.set(k, String(v));
       });
     }
-    return this.http.get(`${ADMIN_REST_URLS.DATABASE}/export`, {
+    return this.http.get(ADMIN_REST_URLS.DATABASE_EXPORT, {
       headers: this.headers(),
       params,
       responseType: 'blob',
@@ -407,17 +522,17 @@ export class AdminApiService {
   previewDatabaseImport(file: File): Observable<any> {
     const fd = new FormData();
     fd.append('file', file);
-    return this.http.post(`${ADMIN_REST_URLS.DATABASE}/preview`, fd, { headers: this.headers() });
+    return this.http.post(ADMIN_REST_URLS.DATABASE_PREVIEW, fd, { headers: this.headers() });
   }
   importDatabase(file: File, mode: 'REPLACE' | 'MERGE', schemas?: string[]): Observable<any> {
     const fd = new FormData();
     fd.append('file', file);
     fd.append('mode', mode);
     if (schemas && schemas.length > 0) fd.append('schemas', schemas.join(','));
-    return this.http.post(`${ADMIN_REST_URLS.DATABASE}/import`, fd, { headers: this.headers() });
+    return this.http.post(ADMIN_REST_URLS.DATABASE_IMPORT, fd, { headers: this.headers() });
   }
   restartBackend(): Observable<any> {
-    return this.post(`${ADMIN_REST_URLS.DATABASE}/restart`, {});
+    return this.post(ADMIN_REST_URLS.DATABASE_RESTART, {});
   }
   keepAlive(): Observable<any> {
     return this.http.get(REST_URLS.TEST_KEEP_ALIVE);

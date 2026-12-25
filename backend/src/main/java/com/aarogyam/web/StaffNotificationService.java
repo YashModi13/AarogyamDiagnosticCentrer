@@ -15,10 +15,15 @@ import org.springframework.stereotype.Service;
 public class StaffNotificationService {
     private final StaffNotificationRepository repo;
     private final AdminUserRepository users;
+    private final StaffNotificationWebSocketHandler wsHandler;
 
-    public StaffNotificationService(StaffNotificationRepository repo, AdminUserRepository users) {
+    public StaffNotificationService(
+            StaffNotificationRepository repo,
+            AdminUserRepository users,
+            StaffNotificationWebSocketHandler wsHandler) {
         this.repo = repo;
         this.users = users;
+        this.wsHandler = wsHandler;
     }
 
     public void notifyUser(Long userId, String category, String severity, String title, String message, String entityType, Object entityId) {
@@ -32,7 +37,9 @@ public class StaffNotificationService {
             n.setMessage(trim(message, 590));
             n.setEntityType(entityType);
             n.setEntityId(entityId != null ? String.valueOf(entityId) : null);
-            repo.save(n);
+            StaffNotification saved = repo.save(n);
+            long unread = repo.countByRecipientUserIdAndReadFalse(userId);
+            wsHandler.pushNotification(userId, saved, unread);
         } catch (Exception ignored) {}
     }
 

@@ -20,6 +20,14 @@ export function resolveApiUrl(path: string | null | undefined): string {
   return path.startsWith('/') ? `${base}${path}` : `${base}/${path}`;
 }
 
+export function resolveWsUrl(path: string): string {
+  const httpBase = API_BASE_URL
+    ? API_BASE_URL.replace(/\/+$/, '')
+    : (typeof window !== 'undefined' ? window.location.origin : '');
+  const wsBase = httpBase.replace(/^http/i, 'ws');
+  return path.startsWith('/') ? `${wsBase}${path}` : `${wsBase}/${path}`;
+}
+
 export const APP_CONSTANTS = {
   STORAGE_KEYS: {
     CART: 'aarogyam_cart_v1',
@@ -71,10 +79,38 @@ export const ADMIN_CONSTANTS = {
   },
   TIMING: {
     STAFF_NOTIFICATION_POLL_MS: 25000,
+    WS_PING_MS: 30000,
+    WS_RECONNECT_BASE_MS: 2000,
+    WS_RECONNECT_MAX_MS: 15000,
+    LIVE_TOAST_MS: 5500,
     RESTART_INITIAL_DELAY_MS: 2500,
     RESTART_POLL_INTERVAL_MS: 2000,
     RESTART_MAX_ATTEMPTS: 30,
     COPY_FEEDBACK_MS: 2200
+  },
+  WS_PATHS: {
+    STAFF_NOTIFICATIONS: '/ws/staff-notifications'
+  },
+  LIMITS: {
+    MAX_RECENT_NOTIFICATIONS: 30
+  },
+  CATEGORY_ICONS: {
+    BOOKING: '📅',
+    ASSIGNMENT: '🧑‍⚕️',
+    PRESCRIPTION: '📄',
+    SECURITY: '🛡️',
+    PROFILE: '👤',
+    DEFAULT: '🔔'
+  } as Record<string, string>,
+  SEVERITY_PILLS: {
+    SUCCESS: 'pill-green',
+    WARNING: 'pill-amber',
+    ERROR: 'pill-red',
+    DEFAULT: 'pill-blue'
+  } as Record<string, string>,
+  STAFF_ROUTES: {
+    LOGIN: '/staff/login',
+    PROFILE: '/staff/profile'
   },
   AVATAR_PALETTE: [
     '#4E47B5', '#0B7A75', '#2563EB', '#7C3AED',

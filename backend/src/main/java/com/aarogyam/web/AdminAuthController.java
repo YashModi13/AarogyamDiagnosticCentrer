@@ -72,14 +72,16 @@ public class AdminAuthController {
                 || (!cleanPass.isEmpty() && PasswordSecurityUtil.verifyPassword(cleanPass, u.getPasswordHash()));
 
         if (!valid) {
+            int maxAttempts = props.getSecurity().getMaxFailedLoginAttempts();
+            int lockMins = props.getSecurity().getLockoutMinutes();
             int attempts = u.getFailedLoginAttempts() + 1;
             u.setFailedLoginAttempts(attempts);
-            if (attempts >= MAX_FAILED_ATTEMPTS) {
-                u.setLockedUntil(now.plusMinutes(LOCKOUT_MINUTES));
+            if (attempts >= maxAttempts) {
+                u.setLockedUntil(now.plusMinutes(lockMins));
                 staffNotifications.notifyUser(
                         u.getId(), "SECURITY", "WARNING",
                         "Account temporarily locked",
-                        "Your account was locked for " + LOCKOUT_MINUTES + " minutes after " + MAX_FAILED_ATTEMPTS + " failed sign-in attempts.",
+                        "Your account was locked for " + lockMins + " minutes after " + maxAttempts + " failed sign-in attempts.",
                         "AUTH", u.getId());
             }
             users.save(u);
@@ -140,16 +142,17 @@ public class AdminAuthController {
         body.put("phone", u.getPhone() != null ? u.getPhone() : "");
         body.put("jobTitle", u.getJobTitle() != null ? u.getJobTitle() : "");
         body.put("bio", u.getBio() != null ? u.getBio() : "");
-        body.put("avatarColor", u.getAvatarColor() != null ? u.getAvatarColor() : "#4E47B5");
+        String defaultTheme = props.getDefaults().getThemeCode();
+        body.put("avatarColor", u.getAvatarColor() != null ? u.getAvatarColor() : props.getDefaults().getAvatarColor());
         String themeCode = u.getPreferredTheme() != null && !u.getPreferredTheme().isBlank()
                 ? u.getPreferredTheme()
-                : "midnight-indigo";
+                : defaultTheme;
         body.put("preferredTheme", themeCode);
         if (u.getLastLoginAt() != null) {
             body.put("lastLoginAt", u.getLastLoginAt().toString());
         }
         themes.findByThemeCodeAndActiveTrue(themeCode)
-                .or(() -> themes.findByThemeCodeAndActiveTrue("midnight-indigo"))
+                .or(() -> themes.findByThemeCodeAndActiveTrue(defaultTheme))
                 .ifPresent(t -> body.put("activeTheme", t));
     }
 

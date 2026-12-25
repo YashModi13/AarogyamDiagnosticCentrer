@@ -11,7 +11,7 @@ public class AppProperties {
     private final EnvTarget dns = new EnvTarget();
 
     private String corsOrigin;
-    private long sessionExpireHours = 10;
+    private long sessionExpireHours = 8;
     private long sessionTtlSeconds = 0;
     private String jwtSecret;
     private String whatsappCountryCode;
@@ -26,6 +26,79 @@ public class AppProperties {
     private int maxPageSize = 100;
     private boolean bindTokenUa = true;
     private boolean bindTokenIp = true;
+    private final Security security = new Security();
+    private final Defaults defaults = new Defaults();
+    private final Ws ws = new Ws();
+    private final Upload upload = new Upload();
+    private final KeepAlive keepAlive = new KeepAlive();
+
+    public static class Security {
+        private int maxFailedLoginAttempts = 5;
+        private int lockoutMinutes = 15;
+        private int loginRateLimitPerMin = 20;
+        private int publicWriteRateLimitPerMin = 30;
+        private int trackRateLimitPerMin = 40;
+        private int sessionTouchIntervalSeconds = 60;
+
+        public int getMaxFailedLoginAttempts() { return maxFailedLoginAttempts; }
+        public void setMaxFailedLoginAttempts(int v) { this.maxFailedLoginAttempts = v; }
+        public int getLockoutMinutes() { return lockoutMinutes; }
+        public void setLockoutMinutes(int v) { this.lockoutMinutes = v; }
+        public int getLoginRateLimitPerMin() { return loginRateLimitPerMin; }
+        public void setLoginRateLimitPerMin(int v) { this.loginRateLimitPerMin = v; }
+        public int getPublicWriteRateLimitPerMin() { return publicWriteRateLimitPerMin; }
+        public void setPublicWriteRateLimitPerMin(int v) { this.publicWriteRateLimitPerMin = v; }
+        public int getTrackRateLimitPerMin() { return trackRateLimitPerMin; }
+        public void setTrackRateLimitPerMin(int v) { this.trackRateLimitPerMin = v; }
+        public int getSessionTouchIntervalSeconds() { return sessionTouchIntervalSeconds; }
+        public void setSessionTouchIntervalSeconds(int v) { this.sessionTouchIntervalSeconds = v; }
+    }
+
+    public static class Defaults {
+        private String themeCode = "midnight-indigo";
+        private String avatarColor = "#4E47B5";
+
+        public String getThemeCode() { return themeCode; }
+        public void setThemeCode(String v) { this.themeCode = v; }
+        public String getAvatarColor() { return avatarColor; }
+        public void setAvatarColor(String v) { this.avatarColor = v; }
+    }
+
+    public static class Ws {
+        private String staffNotificationsPath = "/ws/staff-notifications";
+
+        public String getStaffNotificationsPath() { return staffNotificationsPath; }
+        public void setStaffNotificationsPath(String v) { this.staffNotificationsPath = v; }
+    }
+
+    public static class Upload {
+        private long maxRxBytes = 10L * 1024 * 1024;
+
+        public long getMaxRxBytes() { return maxRxBytes; }
+        public void setMaxRxBytes(long v) { this.maxRxBytes = v; }
+    }
+
+    public static class KeepAlive {
+        private boolean enabled = true;
+        private boolean onlyWhenDns = true;
+        private long intervalMs = 600_000L;
+        private long initialDelayMs = 60_000L;
+        private long timeoutMs = 10_000L;
+        private String url = "";
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean v) { this.enabled = v; }
+        public boolean isOnlyWhenDns() { return onlyWhenDns; }
+        public void setOnlyWhenDns(boolean v) { this.onlyWhenDns = v; }
+        public long getIntervalMs() { return intervalMs; }
+        public void setIntervalMs(long v) { this.intervalMs = v; }
+        public long getInitialDelayMs() { return initialDelayMs; }
+        public void setInitialDelayMs(long v) { this.initialDelayMs = v; }
+        public long getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(long v) { this.timeoutMs = v; }
+        public String getUrl() { return url; }
+        public void setUrl(String v) { this.url = v; }
+    }
 
     public static class EnvTarget {
         private String dbUrl;
@@ -47,6 +120,20 @@ public class AppProperties {
         return isLocal ? local : dns;
     }
 
+    public String[] effectiveCorsOrigins() {
+        String activeCors = activeEnv().getCorsOrigin();
+        if (activeCors == null || activeCors.isBlank()) {
+            activeCors = corsOrigin;
+        }
+        if (activeCors == null || activeCors.isBlank()) {
+            return new String[0];
+        }
+        return java.util.Arrays.stream(activeCors.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toArray(String[]::new);
+    }
+
     public boolean isLocal() { return isLocal; }
     public void setIsLocal(boolean v) { this.isLocal = v; }
     public EnvTarget getLocal() { return local; }
@@ -60,7 +147,7 @@ public class AppProperties {
     public void setSessionTtlSeconds(long v) { this.sessionTtlSeconds = v; }
     public long effectiveSessionTtlSeconds() {
         if (sessionTtlSeconds > 0) return sessionTtlSeconds;
-        return (sessionExpireHours > 0 ? sessionExpireHours : 10L) * 3600L;
+        return (sessionExpireHours > 0 ? sessionExpireHours : 8L) * 3600L;
     }
     public String getJwtSecret() { return jwtSecret; }
     public void setJwtSecret(String v) { this.jwtSecret = v; }
@@ -88,4 +175,9 @@ public class AppProperties {
     public void setBindTokenUa(boolean v) { this.bindTokenUa = v; }
     public boolean isBindTokenIp() { return bindTokenIp; }
     public void setBindTokenIp(boolean v) { this.bindTokenIp = v; }
+    public Security getSecurity() { return security; }
+    public Defaults getDefaults() { return defaults; }
+    public Ws getWs() { return ws; }
+    public Upload getUpload() { return upload; }
+    public KeepAlive getKeepAlive() { return keepAlive; }
 }

@@ -48,6 +48,7 @@ public class StaffProfileController {
     private final RolePermissionRepository rolePermissions;
     private final StaffNotificationRepository notifications;
     private final StaffNotificationService staffNotifications;
+    private final StaffNotificationWebSocketHandler wsHandler;
     private final ActivityLogRepository activityLogs;
     private final AuditLogService audit;
     private final AppProperties props;
@@ -58,6 +59,7 @@ public class StaffProfileController {
             RolePermissionRepository rolePermissions,
             StaffNotificationRepository notifications,
             StaffNotificationService staffNotifications,
+            StaffNotificationWebSocketHandler wsHandler,
             ActivityLogRepository activityLogs,
             AuditLogService audit,
             AppProperties props) {
@@ -66,6 +68,7 @@ public class StaffProfileController {
         this.rolePermissions = rolePermissions;
         this.notifications = notifications;
         this.staffNotifications = staffNotifications;
+        this.wsHandler = wsHandler;
         this.activityLogs = activityLogs;
         this.audit = audit;
         this.props = props;
@@ -217,7 +220,9 @@ public class StaffProfileController {
         return notifications.findByIdAndRecipientUserId(id, s.userId())
                 .map(n -> {
                     n.setRead(true);
-                    return ResponseEntity.ok(notifications.save(n));
+                    StaffNotification saved = notifications.save(n);
+                    wsHandler.pushUnreadCount(s.userId(), notifications.countByRecipientUserIdAndReadFalse(s.userId()));
+                    return ResponseEntity.ok(saved);
                 })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -227,6 +232,7 @@ public class StaffProfileController {
         var s = session(req);
         if (s == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         int updated = notifications.markAllReadForUser(s.userId());
+        wsHandler.pushUnreadCount(s.userId(), 0L);
         return ResponseEntity.ok(Map.of("updated", updated));
     }
 
@@ -236,6 +242,7 @@ public class StaffProfileController {
         if (s == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         int deleted = notifications.deleteByIdAndRecipientUserId(id, s.userId());
         if (deleted == 0) return ResponseEntity.notFound().build();
+        wsHandler.pushUnreadCount(s.userId(), notifications.countByRecipientUserIdAndReadFalse(s.userId()));
         return ResponseEntity.ok(Map.of("deleted", true));
     }
 
@@ -248,9 +255,10 @@ public class StaffProfileController {
         map.put("role", u.getRole());
         map.put("jobTitle", u.getJobTitle() != null ? u.getJobTitle() : "");
         map.put("bio", u.getBio() != null ? u.getBio() : "");
-        map.put("avatarColor", u.getAvatarColor() != null ? u.getAvatarColor() : "#4E47B5");
+        String defaultTheme = props.getDefaults().getThemeCode();
+        map.put("avatarColor", u.getAvatarColor() != null ? u.getAvatarColor() : props.getDefaults().getAvatarColor());
         String themeCode = u.getPreferredTheme() != null && !u.getPreferredTheme().isBlank()
-                ? u.getPreferredTheme() : "midnight-indigo";
+                ? u.getPreferredTheme() : defaultTheme;
         map.put("preferredTheme", themeCode);
         map.put("active", u.isActive());
         map.put("createdAt", u.getCreatedAt() != null ? u.getCreatedAt().toString() : null);
@@ -258,7 +266,7 @@ public class StaffProfileController {
         map.put("lastLoginAt", u.getLastLoginAt() != null ? u.getLastLoginAt().toString() : null);
 
         themes.findByThemeCodeAndActiveTrue(themeCode)
-                .or(() -> themes.findByThemeCodeAndActiveTrue("midnight-indigo"))
+                .or(() -> themes.findByThemeCodeAndActiveTrue(defaultTheme))
                 .ifPresent(t -> map.put("activeTheme", t));
 
         var permOpt = rolePermissions.findById(u.getRole().toUpperCase());

@@ -124,50 +124,24 @@ import { ADMIN_CONSTANTS } from '../core/constant';
                 }
               </div>
 
-              <!-- Notification Bell -->
+              <!-- Notification Bell (opens LEFT slide-over drawer) -->
               <div class="popover-anchor">
                 <button
                   type="button"
                   class="icon-btn bell-btn"
-                  (click)="toggleNotifMenu()"
-                  title="My Notifications"
+                  [class.active-bell]="notifDrawerOpen()"
+                  (click)="toggleNotifDrawer()"
+                  title="My Notifications (Real-time WebSocket)"
                   aria-label="Notifications"
                 >
                   <span>🔔</span>
+                  @if (api.wsConnected()) {
+                    <span class="ws-live-dot" title="Live WebSocket connected"></span>
+                  }
                   @if (api.staffUnreadCount() > 0) {
                     <span class="unread-badge">{{ api.staffUnreadCount() > 99 ? '99+' : api.staffUnreadCount() }}</span>
                   }
                 </button>
-                @if (notifMenuOpen()) {
-                  <div class="popover-card notif-popover">
-                    <div class="pop-head">
-                      <strong>Notifications ({{ api.staffUnreadCount() }} unread)</strong>
-                      @if (api.staffUnreadCount() > 0) {
-                        <button type="button" class="link-btn" (click)="markAllRead()">Mark all read</button>
-                      }
-                    </div>
-                    <div class="notif-list">
-                      @for (n of api.recentStaffNotifications().slice(0, 8); track n.id) {
-                        <div class="notif-item" [class.unread]="!n.read">
-                          <div class="notif-body" (click)="markRead(n)">
-                            <div style="display:flex;justify-content:space-between;gap:6px">
-                              <strong>{{ n.title }}</strong>
-                              <span class="pill" [class]="severityPill(n.severity)" style="font-size:.64rem">{{ n.category }}</span>
-                            </div>
-                            <p>{{ n.message }}</p>
-                            <small>{{ formatTime(n.createdAt) }}</small>
-                          </div>
-                          <button type="button" class="notif-del" title="Dismiss" (click)="deleteNotif(n)">✕</button>
-                        </div>
-                      } @empty {
-                        <div class="notif-empty">{{ msgs.NOTIFICATIONS_EMPTY }}</div>
-                      }
-                    </div>
-                    <a routerLink="/staff/profile" [queryParams]="{ tab: 'notifications' }" class="pop-foot" (click)="closePopovers()">
-                      View all notifications →
-                    </a>
-                  </div>
-                }
               </div>
 
               <!-- User Profile Chip -->
@@ -189,6 +163,92 @@ import { ADMIN_CONSTANTS } from '../core/constant';
             <router-outlet />
           </main>
         </div>
+
+        <!-- LEFT-SIDE Real-Time Notification Drawer -->
+        @if (notifDrawerOpen()) {
+          <div class="nd-backdrop" (click)="notifDrawerOpen.set(false)"></div>
+          <aside class="nd-drawer" (click)="$event.stopPropagation()" role="dialog" aria-label="Notifications">
+            <div class="nd-head">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <strong>🔔 Notifications</strong>
+                  <span class="ws-pill" [class.live]="api.wsConnected()">
+                    <span class="ws-pill-dot"></span>
+                    {{ api.wsConnected() ? 'LIVE' : 'SYNC' }}
+                  </span>
+                </div>
+                <small>{{ api.staffUnreadCount() }} unread message{{ api.staffUnreadCount() === 1 ? '' : 's' }}</small>
+              </div>
+              <button type="button" class="nd-close" (click)="notifDrawerOpen.set(false)" aria-label="Close notifications">✕</button>
+            </div>
+
+            <div class="nd-toolbar">
+              <div class="nd-tabs">
+                <button type="button" [class.active]="notifFilter() === 'ALL'" (click)="notifFilter.set('ALL')">
+                  All ({{ api.recentStaffNotifications().length }})
+                </button>
+                <button type="button" [class.active]="notifFilter() === 'UNREAD'" (click)="notifFilter.set('UNREAD')">
+                  Unread ({{ api.staffUnreadCount() }})
+                </button>
+              </div>
+              @if (api.staffUnreadCount() > 0) {
+                <button type="button" class="link-btn" (click)="markAllRead()">Mark all read</button>
+              }
+            </div>
+
+            <div class="nd-list">
+              @for (n of filteredNotifications(); track n.id) {
+                <div class="nd-card" [class.unread]="!n.read" [attr.data-sev]="(n.severity || 'INFO').toUpperCase()">
+                  <div class="nd-icon">{{ categoryIcon(n.category) }}</div>
+                  <div class="nd-body" (click)="markRead(n)">
+                    <div class="nd-top-row">
+                      <strong>{{ n.title }}</strong>
+                      <span class="pill" [class]="severityPill(n.severity)" style="font-size:.63rem">{{ n.category }}</span>
+                    </div>
+                    <p>{{ n.message }}</p>
+                    <div class="nd-meta">
+                      <span>{{ relativeTime(n.createdAt) }}</span>
+                      @if (!n.read) {
+                        <span class="nd-unread-tag">• New</span>
+                      }
+                    </div>
+                  </div>
+                  <button type="button" class="nd-del" title="Dismiss notification" (click)="deleteNotif(n)">✕</button>
+                </div>
+              } @empty {
+                <div class="nd-empty">
+                  <div style="font-size:2rem;margin-bottom:6px">🎉</div>
+                  <strong>{{ notifFilter() === 'UNREAD' ? 'No unread notifications' : msgs.NOTIFICATIONS_EMPTY }}</strong>
+                  <small>New bookings, assignments &amp; security alerts appear here instantly.</small>
+                </div>
+              }
+            </div>
+
+            <a
+              routerLink="/staff/profile"
+              [queryParams]="{ tab: 'notifications' }"
+              class="nd-foot"
+              (click)="notifDrawerOpen.set(false)"
+            >
+              Open Full Notification Center →
+            </a>
+          </aside>
+        }
+
+        <!-- Live WebSocket Toast Popup -->
+        @if (api.liveToast(); as toast) {
+          <div class="ws-toast" [attr.data-sev]="(toast.severity || 'INFO').toUpperCase()" (click)="openFromToast(toast)">
+            <div class="nd-icon">{{ categoryIcon(toast.category) }}</div>
+            <div class="ws-toast-body">
+              <div style="display:flex;align-items:center;gap:6px">
+                <strong>{{ toast.title }}</strong>
+                <span class="ws-pill live" style="font-size:.58rem;padding:1px 5px">LIVE</span>
+              </div>
+              <p>{{ toast.message }}</p>
+            </div>
+            <button type="button" class="nd-del" (click)="$event.stopPropagation(); api.dismissLiveToast()" aria-label="Dismiss">✕</button>
+          </div>
+        }
       </div>
     }
   `,
@@ -255,11 +315,107 @@ import { ADMIN_CONSTANTS } from '../core/constant';
     .icon-btn:hover { background: var(--table-hover-bg, #F8FAFC); }
     .swatch-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.15); }
     .bell-btn { position: relative; padding: 6px 9px; font-size: 0.95rem; }
+    .bell-btn.active-bell { border-color: var(--indigo-mid); background: rgba(78, 71, 181, 0.1); }
+    .ws-live-dot {
+      position: absolute; bottom: 2px; left: 3px; width: 7px; height: 7px;
+      border-radius: 50%; background: #10B981; box-shadow: 0 0 0 2px var(--surface);
+    }
     .unread-badge {
       position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px;
       border-radius: 999px; background: var(--coral, #E53935); color: #fff;
       font-size: 0.66rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
     }
+
+    /* Left-Side Slide-Over Notification Drawer */
+    .nd-backdrop {
+      position: fixed; inset: 0; z-index: 100; background: rgba(15, 23, 42, 0.42);
+      backdrop-filter: blur(2px); animation: ndFade 0.16s ease-out;
+    }
+    .nd-drawer {
+      position: fixed; top: 0; left: 0; bottom: 0; width: 390px; max-width: calc(100vw - 24px);
+      background: var(--surface); color: var(--text); border-right: 1px solid var(--border);
+      box-shadow: 16px 0 48px rgba(15, 23, 42, 0.24); z-index: 110;
+      display: flex; flex-direction: column; animation: ndSlideLeft 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .nd-head {
+      padding: 16px 18px; border-bottom: 1px solid var(--border);
+      background: var(--table-head-bg, #F8FAFC); display: flex; justify-content: space-between; align-items: center;
+    }
+    .nd-head strong { font-size: 1rem; color: var(--text); }
+    .nd-head small { display: block; font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+    .nd-close {
+      background: transparent; border: 1px solid var(--border); color: var(--text);
+      width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 0.9rem;
+    }
+    .nd-close:hover { background: var(--table-hover-bg, #EEF2FF); }
+    .ws-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+      font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em;
+      background: #E2E8F0; color: #475569;
+    }
+    .ws-pill.live { background: #DCFCE7; color: #166534; }
+    .ws-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .ws-pill.live .ws-pill-dot { animation: wsPulse 1.6s infinite; }
+
+    .nd-toolbar {
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .nd-tabs { display: flex; gap: 6px; }
+    .nd-tabs button {
+      padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); font-size: 0.75rem; font-weight: 700; cursor: pointer;
+    }
+    .nd-tabs button.active { background: var(--indigo-mid); border-color: var(--indigo-mid); color: #fff; }
+
+    .nd-list { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .nd-card {
+      display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px;
+      border-radius: 10px; border: 1px solid var(--border); border-left: 4px solid #3B82F6;
+      background: var(--surface); transition: transform 0.12s, background 0.12s;
+    }
+    .nd-card[data-sev='SUCCESS'] { border-left-color: #10B981; }
+    .nd-card[data-sev='WARNING'] { border-left-color: #F59E0B; }
+    .nd-card[data-sev='ERROR'] { border-left-color: #EF4444; }
+    .nd-card.unread { background: rgba(78, 71, 181, 0.06); }
+    .nd-card:hover { transform: translateX(2px); }
+    .nd-icon {
+      width: 32px; height: 32px; border-radius: 8px; background: var(--table-head-bg, #F1F5F9);
+      display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;
+    }
+    .nd-body { flex: 1; min-width: 0; cursor: pointer; }
+    .nd-top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+    .nd-body strong { font-size: 0.82rem; color: var(--text); line-height: 1.25; }
+    .nd-body p { margin: 4px 0 5px; font-size: 0.76rem; color: var(--muted); line-height: 1.35; }
+    .nd-meta { display: flex; align-items: center; gap: 8px; font-size: 0.69rem; color: var(--muted); }
+    .nd-unread-tag { color: var(--indigo-mid); font-weight: 800; }
+    .nd-del { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 0.78rem; padding: 2px 4px; border-radius: 4px; }
+    .nd-del:hover { background: rgba(239, 68, 68, 0.12); color: #DC2626; }
+    .nd-empty { padding: 48px 20px; text-align: center; color: var(--muted); display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; }
+    .nd-foot {
+      padding: 13px 16px; border-top: 1px solid var(--border); background: var(--table-head-bg, #F8FAFC);
+      text-align: center; font-size: 0.82rem; font-weight: 700; color: var(--indigo-mid);
+    }
+
+    /* Live WebSocket Toast */
+    .ws-toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 130; width: 350px; max-width: calc(100vw - 32px);
+      display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px;
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-left: 4px solid var(--indigo-mid); box-shadow: 0 18px 40px rgba(15, 23, 42, 0.24);
+      cursor: pointer; animation: ndSlideUp 0.22s ease-out;
+    }
+    .ws-toast[data-sev='SUCCESS'] { border-left-color: #10B981; }
+    .ws-toast[data-sev='WARNING'] { border-left-color: #F59E0B; }
+    .ws-toast[data-sev='ERROR'] { border-left-color: #EF4444; }
+    .ws-toast-body { flex: 1; min-width: 0; }
+    .ws-toast-body strong { font-size: 0.82rem; color: var(--text); }
+    .ws-toast-body p { margin: 2px 0 0; font-size: 0.75rem; color: var(--muted); line-height: 1.3; }
+
+    @keyframes ndSlideLeft { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+    @keyframes ndSlideUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes ndFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes wsPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
     .popover-card {
       position: absolute; top: calc(100% + 8px); right: 0;
       background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
@@ -341,9 +497,22 @@ export class StaffShellComponent implements OnInit, OnDestroy {
   msgs = ADMIN_CONSTANTS.MESSAGES;
   sidebarOpen = signal(false);
   themeMenuOpen = signal(false);
-  notifMenuOpen = signal(false);
+  notifDrawerOpen = signal(false);
+  notifFilter = signal<'ALL' | 'UNREAD'>('ALL');
   private expiryTimer: any;
   private notifTimer: any;
+
+  filteredNotifications = computed(() => {
+    const list = this.api.recentStaffNotifications();
+    return this.notifFilter() === 'UNREAD' ? list.filter(n => !n.read) : list;
+  });
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      this.closePopovers();
+      this.notifDrawerOpen.set(false);
+    }
+  };
 
   themeCssVars = computed<Record<string, string>>(() => {
     const t = this.api.activeTheme();
@@ -380,42 +549,71 @@ export class StaffShellComponent implements OnInit, OnDestroy {
     this.api.verifySession(() => this.router.navigate(['/staff/login'], { queryParams: { reason: 'session_expired' } }));
     this.api.loadThemes();
     this.api.refreshStaffNotifications();
+    this.api.connectNotificationSocket();
     this.scheduleExpiryLogout();
+    // Fallback poll only when WebSocket isn't connected
     this.notifTimer = setInterval(() => {
-      if (this.api.session()?.token) this.api.refreshStaffNotifications();
+      if (this.api.session()?.token && !this.api.wsConnected()) {
+        this.api.refreshStaffNotifications();
+      }
     }, ADMIN_CONSTANTS.TIMING.STAFF_NOTIFICATION_POLL_MS);
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', this.onWindowFocus);
+      window.addEventListener('keydown', this.onKeyDown);
     }
   }
 
   ngOnDestroy() {
+    this.api.disconnectNotificationSocket();
     if (this.expiryTimer) clearTimeout(this.expiryTimer);
     if (this.notifTimer) clearInterval(this.notifTimer);
     if (typeof window !== 'undefined') {
       window.removeEventListener('focus', this.onWindowFocus);
+      window.removeEventListener('keydown', this.onKeyDown);
     }
   }
 
   toggleThemeMenu() {
-    this.notifMenuOpen.set(false);
+    this.notifDrawerOpen.set(false);
     this.themeMenuOpen.set(!this.themeMenuOpen());
     if (this.themeMenuOpen() && this.api.availableThemes().length === 0) {
       this.api.loadThemes();
     }
   }
 
-  toggleNotifMenu() {
+  toggleNotifDrawer() {
     this.themeMenuOpen.set(false);
-    this.notifMenuOpen.set(!this.notifMenuOpen());
-    if (this.notifMenuOpen()) {
+    this.notifDrawerOpen.set(!this.notifDrawerOpen());
+    if (this.notifDrawerOpen()) {
       this.api.refreshStaffNotifications();
     }
   }
 
+  openFromToast(n: StaffNotification) {
+    this.api.dismissLiveToast();
+    this.themeMenuOpen.set(false);
+    this.notifDrawerOpen.set(true);
+    if (!n.read) this.api.markStaffNotificationRead(n.id).subscribe();
+  }
+
   closePopovers() {
     this.themeMenuOpen.set(false);
-    this.notifMenuOpen.set(false);
+  }
+
+  categoryIcon(cat: string): string {
+    const key = (cat || '').toUpperCase();
+    return ADMIN_CONSTANTS.CATEGORY_ICONS[key] || ADMIN_CONSTANTS.CATEGORY_ICONS['DEFAULT'];
+  }
+
+  relativeTime(iso: string): string {
+    if (!iso) return '';
+    const ms = Date.now() - Date.parse(iso);
+    if (!Number.isFinite(ms) || ms < 45_000) return 'Just now';
+    const mins = Math.floor(ms / 60_000);
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return iso.replace('T', ' ').slice(0, 16);
   }
 
   pickTheme(t: UiTheme) {
@@ -438,12 +636,8 @@ export class StaffShellComponent implements OnInit, OnDestroy {
   }
 
   severityPill(sev: string): string {
-    switch ((sev || '').toUpperCase()) {
-      case 'SUCCESS': return 'pill-green';
-      case 'WARNING': return 'pill-amber';
-      case 'ERROR': return 'pill-red';
-      default: return 'pill-blue';
-    }
+    const key = (sev || '').toUpperCase();
+    return ADMIN_CONSTANTS.SEVERITY_PILLS[key] || ADMIN_CONSTANTS.SEVERITY_PILLS['DEFAULT'];
   }
 
   initials(name: string): string {

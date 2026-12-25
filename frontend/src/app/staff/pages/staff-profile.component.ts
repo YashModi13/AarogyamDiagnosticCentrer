@@ -515,12 +515,8 @@ export class StaffProfileComponent implements OnInit {
   onActPage(e: PageEvent) { this.actLimit.set(e.limit); this.actOffset.set(e.offset); this.loadActivity(); }
 
   severityPill(sev: string): string {
-    switch ((sev || '').toUpperCase()) {
-      case 'SUCCESS': return 'pill-green';
-      case 'WARNING': return 'pill-amber';
-      case 'ERROR': return 'pill-red';
-      default: return 'pill-blue';
-    }
+    const key = (sev || '').toUpperCase();
+    return ADMIN_CONSTANTS.SEVERITY_PILLS[key] || ADMIN_CONSTANTS.SEVERITY_PILLS['DEFAULT'];
   }
 
   initials(name: string): string {

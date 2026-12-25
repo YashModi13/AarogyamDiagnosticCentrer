@@ -1,4 +1,4 @@
-import { resolveApiUrl } from './constant';
+import { ADMIN_CONSTANTS, resolveApiUrl, resolveWsUrl } from './constant';
 
 export const REST_URLS = {
   TEST_KEEP_ALIVE: resolveApiUrl('/api/test/keep-alive'),
@@ -38,6 +38,12 @@ export const ADMIN_REST_URLS = {
   ROLE_PERMISSIONS: resolveApiUrl('/api/admin/role-permissions'),
   ACTIVITY_LOGS: resolveApiUrl('/api/admin/activity-logs'),
   DATABASE: resolveApiUrl('/api/admin/database'),
+  DATABASE_SUMMARY: resolveApiUrl('/api/admin/database/summary'),
+  DATABASE_HISTORY: resolveApiUrl('/api/admin/database/history'),
+  DATABASE_EXPORT: resolveApiUrl('/api/admin/database/export'),
+  DATABASE_PREVIEW: resolveApiUrl('/api/admin/database/preview'),
+  DATABASE_IMPORT: resolveApiUrl('/api/admin/database/import'),
+  DATABASE_RESTART: resolveApiUrl('/api/admin/database/restart'),
   BOOKINGS: resolveApiUrl('/api/admin/bookings'),
   PRESCRIPTIONS: resolveApiUrl('/api/admin/prescriptions'),
   INQUIRIES: resolveApiUrl('/api/admin/inquiries'),
@@ -60,4 +66,8 @@ export const ADMIN_REST_URLS = {
   CMS_PARTNER_MODELS: resolveApiUrl('/api/admin/cms/partner-models'),
   CMS_CITIES: resolveApiUrl('/api/admin/cms/cities'),
   CMS_SLOTS: resolveApiUrl('/api/admin/cms/slots')
+} as const;
+
+export const WS_URLS = {
+  STAFF_NOTIFICATIONS: () => resolveWsUrl(ADMIN_CONSTANTS.WS_PATHS.STAFF_NOTIFICATIONS)
 } as const;

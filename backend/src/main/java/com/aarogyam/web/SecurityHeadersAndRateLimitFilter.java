@@ -73,10 +73,14 @@ public class SecurityHeadersAndRateLimitFilter extends OncePerRequestFilter {
     }
 
     private int rateLimitFor(String method, String path) {
-        if ("POST".equalsIgnoreCase(method) && path.equals("/api/admin/auth/login")) return LOGIN_LIMIT_PER_MIN;
-        if ("GET".equalsIgnoreCase(method) && path.equals("/api/bookings/track")) return TRACK_LIMIT_PER_MIN;
+        if ("POST".equalsIgnoreCase(method) && path.equals("/api/admin/auth/login")) {
+            return props.getSecurity().getLoginRateLimitPerMin();
+        }
+        if ("GET".equalsIgnoreCase(method) && path.equals("/api/bookings/track")) {
+            return props.getSecurity().getTrackRateLimitPerMin();
+        }
         if ("POST".equalsIgnoreCase(method) && (path.equals("/api/bookings") || path.equals("/api/prescriptions") || path.equals("/api/inquiries"))) {
-            return PUBLIC_WRITE_LIMIT_PER_MIN;
+            return props.getSecurity().getPublicWriteRateLimitPerMin();
         }
         return 0;
     }

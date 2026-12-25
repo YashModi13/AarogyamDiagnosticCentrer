@@ -185,13 +185,9 @@ public class ApiSecurityInterceptor implements HandlerInterceptor {
     }
 
     private boolean isAllowedOrigin(String origin) {
-        String activeCors = props.activeEnv().getCorsOrigin();
-        if (activeCors == null || activeCors.isBlank()) activeCors = props.getCorsOrigin();
-        if (activeCors == null || activeCors.isBlank()) activeCors = "http://localhost:4200,http://localhost:4300";
-
-        return Arrays.stream(activeCors.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
+        String[] origins = props.effectiveCorsOrigins();
+        if (origins.length == 0) return false;
+        return Arrays.stream(origins)
                 .anyMatch(pattern -> {
                     if (pattern.equalsIgnoreCase(origin)) return true;
                     if (pattern.contains("*")) {

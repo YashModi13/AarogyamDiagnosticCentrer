@@ -208,9 +208,10 @@ public class AdminSessionService {
                     return Optional.empty();
                 }
 
-                // Throttle last_seen_at writes (update only if older than 60s)
+                // Throttle last_seen_at writes (configured via app.security.session-touch-interval-seconds)
                 LocalDateTime localNow = LocalDateTime.now();
-                if (dbSession.getLastSeenAt() == null || dbSession.getLastSeenAt().plusSeconds(60).isBefore(localNow)) {
+                int touchSec = props.getSecurity().getSessionTouchIntervalSeconds();
+                if (dbSession.getLastSeenAt() == null || dbSession.getLastSeenAt().plusSeconds(touchSec).isBefore(localNow)) {
                     dbSession.setLastSeenAt(localNow);
                     dbSession.setLastIp(reqIpRaw);
                     sessionRepo.save(dbSession);
