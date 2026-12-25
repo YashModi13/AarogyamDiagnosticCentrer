@@ -81,7 +81,9 @@ export class NotificationService implements OnDestroy {
   }
 
   markRead(id: number) {
-    this.api.markNotificationRead(id).subscribe(() => this.refresh(false));
+    const p = this.phone();
+    if (!p) return;
+    this.api.markNotificationRead(id, p).subscribe(() => this.refresh(false));
   }
 
   markAllRead() {

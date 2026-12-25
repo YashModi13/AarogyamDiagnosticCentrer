@@ -322,19 +322,9 @@ export class UsersAdminComponent implements OnInit {
   copiedKey = signal('');
   savedShare = signal<{ fullName: string; username: string; phone: string; text: string } | null>(null);
 
-  allPageKeys = [
-    'OVERVIEW', 'BOOKINGS', 'MESSAGES', 'PRESCRIPTIONS', 'INQUIRIES',
-    'PACKAGES', 'TESTS', 'CATEGORIES', 'OFFERS',
-    'CMS_SECTIONS', 'CMS_SETTINGS', 'CMS_CONTENT', 'USERS', 'AUDIT_LOGS', 'DB_BACKUP'
-  ];
+  allPageKeys = [...ADMIN_CONSTANTS.RBAC_KEYS.PAGES];
 
-  allActionKeys = [
-    'ASSIGN_STAFF', 'UPDATE_ANY_STATUS', 'DELETE_BOOKING', 'AUTO_SEND', 'MANAGE_GATEWAY',
-    'CONFIRM_VISIT', 'MARK_SAMPLE_COLLECTED', 'MARK_PROCESSING', 'MARK_REPORT_READY', 'ADD_NOTES',
-    'MANAGE_PRESCRIPTIONS', 'REVIEW_PRESCRIPTIONS', 'DELETE_PRESCRIPTION', 'MANAGE_INQUIRIES',
-    'MANAGE_CATALOG', 'MANAGE_CMS', 'MANAGE_USERS', 'VIEW_AUDIT_LOGS',
-    'EXPORT_DATABASE', 'IMPORT_DATABASE', 'RESTART_BACKEND'
-  ];
+  allActionKeys = [...ADMIN_CONSTANTS.RBAC_KEYS.ACTIONS];
 
   ngOnInit() {
     if (this.api.isSuperAdmin()) {

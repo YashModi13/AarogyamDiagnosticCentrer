@@ -44,6 +44,7 @@ public class AdminOrdersController {
     private final AdminUserRepository staffUsers;
     private final LookupOptionRepository lookups;
     private final NotificationService notificationService;
+    private final StaffNotificationService staffNotifications;
     private final AuditLogService audit;
     private final AppProperties props;
 
@@ -54,6 +55,7 @@ public class AdminOrdersController {
             AdminUserRepository staffUsers,
             LookupOptionRepository lookups,
             NotificationService notificationService,
+            StaffNotificationService staffNotifications,
             AuditLogService audit,
             AppProperties props) {
         this.bookings = bookings;
@@ -62,6 +64,7 @@ public class AdminOrdersController {
         this.staffUsers = staffUsers;
         this.lookups = lookups;
         this.notificationService = notificationService;
+        this.staffNotifications = staffNotifications;
         this.audit = audit;
         this.props = props;
     }
@@ -228,6 +231,24 @@ public class AdminOrdersController {
                 "Assigned -> Phlebo: " + nz(saved.getAssignedPhlebotomistName())
                         + ", Tech: " + nz(saved.getAssignedTechnicianName())
                         + ", Pathologist: " + nz(saved.getAssignedPathologistName()));
+        if (body.phlebotomistId() != null && body.phlebotomistId() > 0) {
+            staffNotifications.notifyUser(body.phlebotomistId(), "ASSIGNMENT", "INFO",
+                    "Booking #" + saved.getId() + " assigned to you",
+                    "Sample collection for " + saved.getPatientName() + " on " + saved.getPreferredDate() + ".",
+                    "BOOKING", saved.getId());
+        }
+        if (body.technicianId() != null && body.technicianId() > 0) {
+            staffNotifications.notifyUser(body.technicianId(), "ASSIGNMENT", "INFO",
+                    "Booking #" + saved.getId() + " assigned to you",
+                    "Lab processing for " + saved.getPatientName() + " (" + saved.getStatus() + ").",
+                    "BOOKING", saved.getId());
+        }
+        if (body.pathologistId() != null && body.pathologistId() > 0) {
+            staffNotifications.notifyUser(body.pathologistId(), "ASSIGNMENT", "INFO",
+                    "Booking #" + saved.getId() + " assigned to you",
+                    "Report review & sign-off for " + saved.getPatientName() + ".",
+                    "BOOKING", saved.getId());
+        }
         return ResponseEntity.ok(saved);
     }
 
@@ -368,14 +389,24 @@ public class AdminOrdersController {
         try {
             if (rx.getContentType() != null) mt = MediaType.parseMediaType(rx.getContentType());
         } catch (Exception ignored) {}
+        String safeName = PrescriptionController.sanitizeFileName(rx.getFileName());
+        boolean isImage = rx.getContentType() != null && rx.getContentType().startsWith("image/");
+        String disposition = isImage ? "inline" : "attachment";
         return ResponseEntity.ok()
                 .contentType(mt)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + rx.getFileName().replace("\"", "") + "\"")
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition + "; filename=\"" + safeName + "\"")
                 .body(rx.getFileData());
     }
 
     @PatchMapping("/prescriptions/{id}/status")
-    public ResponseEntity<PrescriptionRequest> updatePrescriptionStatus(@PathVariable Long id, @RequestBody StatusBody body, HttpServletRequest req) {
+    public ResponseEntity<?> updatePrescriptionStatus(@PathVariable Long id, @RequestBody StatusBody body, HttpServletRequest req) {
+        var actor = (AdminSessionService.AdminSession) req.getAttribute("adminSession");
+        String role = actor != null ? actor.role().toUpperCase() : "";
+        if (!ADMIN_ROLES.contains(role) && !"PATHOLOGIST".equals(role)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Only Admin, Super Admin, or Pathologist can update prescription status."));
+        }
         return prescriptions.findById(id).map(rx -> {
             if (body.status() != null && !body.status().isBlank()) rx.setStatus(body.status().trim().toUpperCase());
             if (body.notes() != null) rx.setNotes(body.notes());
@@ -423,7 +454,11 @@ public class AdminOrdersController {
     }
 
     @DeleteMapping("/inquiries/{id}")
-    public ResponseEntity<Map<String, Object>> deleteInquiry(@PathVariable Long id, HttpServletRequest req) {
+    public ResponseEntity<?> deleteInquiry(@PathVariable Long id, HttpServletRequest req) {
+        var actor = (AdminSessionService.AdminSession) req.getAttribute("adminSession");
+        if (actor == null || !ADMIN_ROLES.contains(actor.role().toUpperCase())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Only Admin or Super Admin can delete inquiries."));
+        }
         if (!inquiries.existsById(id)) return ResponseEntity.notFound().build();
         inquiries.deleteById(id);
         audit.log(req, "DELETE_INQUIRY", "INQUIRY", id, "Deleted inquiry #INQ-" + id);

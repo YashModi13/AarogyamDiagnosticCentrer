@@ -58,5 +58,153 @@ export const ADMIN_CONSTANTS = {
   PAGINATION: {
     DEFAULT_LIMIT: 10,
     PAGE_SIZE_OPTIONS: [5, 10, 20, 50]
+  },
+  DEFAULTS: {
+    THEME_CODE: 'midnight-indigo',
+    THEME_NAME: 'Midnight Indigo',
+    THEME_MODE: 'LIGHT',
+    AVATAR_COLOR: '#4E47B5',
+    ROLE_TITLE: 'STAFF CONSOLE',
+    EXPORT_FORMAT: 'SQL' as 'SQL' | 'SQL_DATA_ONLY' | 'JSON' | 'CSV_ZIP' | 'XML',
+    IMPORT_MODE: 'MERGE' as 'REPLACE' | 'MERGE',
+    BACKUP_FILE_PREFIX: 'aarogyam-db-backup-'
+  },
+  TIMING: {
+    STAFF_NOTIFICATION_POLL_MS: 25000,
+    RESTART_INITIAL_DELAY_MS: 2500,
+    RESTART_POLL_INTERVAL_MS: 2000,
+    RESTART_MAX_ATTEMPTS: 30,
+    COPY_FEEDBACK_MS: 2200
+  },
+  AVATAR_PALETTE: [
+    '#4E47B5', '#0B7A75', '#2563EB', '#7C3AED',
+    '#D97706', '#E53935', '#0F172A', '#DB2777'
+  ],
+  DB_BACKUP: {
+    CORE_SCHEMAS: ['cms', 'catalog', 'orders', 'admin'] as string[],
+    IMPORT_ACCEPT: '.sql,.json,.zip,.xml,application/sql,text/plain,application/json,application/zip,application/xml',
+    DEFAULT_SQL_OPTIONS: {
+      includeDrop: true,
+      includeCreate: true,
+      includeDelete: false,
+      includeInsert: true,
+      includeIndexes: true,
+      includeForeignKeys: true,
+      includeSequences: true,
+      includeTransaction: true
+    },
+    EXPORT_FORMATS: [
+      {
+        code: 'SQL' as const,
+        label: 'Full SQL',
+        ext: '.sql',
+        desc: 'Default full PostgreSQL dump: DROP TABLE, CREATE SCHEMA/TABLE, constraints, INSERT rows, FOREIGN KEYs, CREATE INDEX & sequence setval().'
+      },
+      {
+        code: 'SQL_DATA_ONLY' as const,
+        label: 'SQL Data',
+        ext: '.sql',
+        desc: 'Data-only SQL script: DELETE FROM + INSERT INTO + sequence setval() (keeps existing schema & indexes).'
+      },
+      {
+        code: 'JSON' as const,
+        label: 'JSON',
+        ext: '.json',
+        desc: 'Portable JSON snapshot supporting MERGE (upsert) and REPLACE imports across Local & Cloud DBs.'
+      },
+      {
+        code: 'CSV_ZIP' as const,
+        label: 'CSV ZIP',
+        ext: '.zip',
+        desc: 'ZIP archive with one UTF-8 CSV file per table (Excel/Sheets ready) + manifest.json for re-import.'
+      },
+      {
+        code: 'XML' as const,
+        label: 'XML',
+        ext: '.xml',
+        desc: 'Structured XML archive of all tables & rows with Base64 binary values for archival & import.'
+      }
+    ]
+  },
+  RBAC_KEYS: {
+    PAGES: [
+      'OVERVIEW', 'BOOKINGS', 'MESSAGES', 'PRESCRIPTIONS', 'INQUIRIES',
+      'PACKAGES', 'TESTS', 'CATEGORIES', 'OFFERS',
+      'CMS_SECTIONS', 'CMS_SETTINGS', 'CMS_CONTENT', 'USERS', 'AUDIT_LOGS', 'DB_BACKUP'
+    ] as string[],
+    ACTIONS: [
+      'ASSIGN_STAFF', 'UPDATE_ANY_STATUS', 'DELETE_BOOKING', 'AUTO_SEND', 'MANAGE_GATEWAY',
+      'CONFIRM_VISIT', 'MARK_SAMPLE_COLLECTED', 'MARK_PROCESSING', 'MARK_REPORT_READY', 'ADD_NOTES',
+      'MANAGE_PRESCRIPTIONS', 'REVIEW_PRESCRIPTIONS', 'DELETE_PRESCRIPTION', 'MANAGE_INQUIRIES',
+      'MANAGE_CATALOG', 'MANAGE_CMS', 'MANAGE_USERS', 'VIEW_AUDIT_LOGS',
+      'EXPORT_DATABASE', 'IMPORT_DATABASE', 'RESTART_BACKEND'
+    ] as string[]
+  },
+  AUDIT_ENTITIES: [
+    'AUTH', 'STAFF_USER', 'BOOKING', 'PRESCRIPTION', 'INQUIRY',
+    'PACKAGE', 'TEST', 'OFFER', 'CMS', 'DATABASE', 'PROFILE', 'SECURITY'
+  ] as string[],
+  MESSAGES: {
+    DB_SUMMARY_ERROR: 'Failed to load database summary.',
+    DB_EXPORT_EMPTY: 'Empty backup response received.',
+    DB_EXPORT_ERROR: 'Database export failed.',
+    DB_BACKUP_INVALID: 'Invalid backup file.',
+    DB_IMPORT_ERROR: 'Database import failed. No changes were committed.',
+    DB_RESTART_ERROR: 'Could not trigger backend restart.',
+    DB_RESTART_TIMEOUT: 'Backend took longer than expected to respond. Click Refresh to check status.',
+    DB_RESTART_SCHEDULING: 'Scheduling backend restart...',
+    DB_RESTART_WAITING: 'Restart triggered — waiting for backend to come back online...',
+    DB_RESTART_PROGRESS: 'Please wait while the server reloads.',
+    DB_RESTART_MODAL: {
+      TITLE: 'Restart Backend Service?',
+      SUBTITLE: 'Gracefully reloads the Spring Boot server without logging you out.',
+      CONFIRM_LABEL: '🔄 Restart Now',
+      HIGHLIGHTS: [
+        'Active API requests will pause briefly (~5–15 seconds).',
+        'Reloads Spring Boot context, DB connection pool & Liquibase migrations.',
+        'Your admin login session stays active and reconnects automatically.'
+      ],
+      WARNING: 'Do not close this tab while the server is restarting — status updates live here.'
+    },
+    DB_SQL_MODAL: {
+      TITLE: 'Execute Full SQL Restore?',
+      SUBTITLE: 'Runs your SQL script inside a single PostgreSQL transaction.',
+      CONFIRM_LABEL: '⬆️ Execute SQL Restore',
+      HIGHLIGHTS: [
+        'All DROP, CREATE, INDEX, DELETE & INSERT statements run atomically.',
+        'If any statement fails, ALL changes roll back automatically.',
+        'admin.db_backup_history is protected and will not be wiped.'
+      ],
+      WARNING: 'Make sure you have downloaded a recent backup before executing a full SQL restore.'
+    },
+    DB_REPLACE_MODAL: {
+      TITLE: 'Replace Selected Schemas?',
+      SUBTITLE: 'Existing rows in the selected schemas will be erased and replaced.',
+      CONFIRM_LABEL: 'Restore & Replace',
+      HIGHLIGHTS: [
+        'Truncates selected tables and reloads exact rows from the backup.',
+        'Runs in a single transaction — rolls back completely on any error.',
+        'Upload history (admin.db_backup_history) stays preserved.'
+      ],
+      WARNING: 'This action replaces live data in the selected schemas.'
+    },
+    DB_MERGE_MODAL: {
+      SUBTITLE: 'Safely inserts new rows and updates matching primary keys.',
+      HIGHLIGHTS: [
+        'Existing records not present in this backup will be kept untouched.',
+        'Matching primary keys will be updated (ON CONFLICT DO UPDATE).',
+        'Sequences are automatically reset after import.'
+      ]
+    },
+    PROFILE_LOAD_ERROR: 'Could not load profile.',
+    PROFILE_NAME_REQUIRED: 'Full name is required.',
+    PROFILE_SAVED: 'Profile updated successfully.',
+    PROFILE_SAVE_ERROR: 'Could not update profile.',
+    THEME_SAVE_ERROR: 'Could not update theme.',
+    PW_REQUIRED: 'Current and new password are required.',
+    PW_MISMATCH: 'New password and confirmation do not match.',
+    PW_UPDATED: 'Password changed! All other devices have been logged out.',
+    PW_UPDATE_ERROR: 'Could not change password.',
+    NOTIFICATIONS_EMPTY: "You're all caught up! No notifications yet."
   }
 } as const;

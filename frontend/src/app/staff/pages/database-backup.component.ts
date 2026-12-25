@@ -254,7 +254,7 @@ type ExportFormat = 'SQL' | 'SQL_DATA_ONLY' | 'JSON' | 'CSV_ZIP' | 'XML';
               <label for="backupFileInput" style="font-weight:700;display:block;margin-bottom:6px">
                 Select Backup File (default: <code>.sql</code> — also <code>.json</code>, <code>.zip</code>, <code>.xml</code>)
               </label>
-              <input id="backupFileInput" type="file" accept=".sql,.json,.zip,.xml,application/sql,text/plain,application/json,application/zip,application/xml" (change)="onFileSelected($event)" />
+              <input id="backupFileInput" type="file" [accept]="importAccept" (change)="onFileSelected($event)" />
               @if (previewing()) {
                 <small class="muted" style="display:block;margin-top:6px">Analyzing and validating backup file...</small>
               }
@@ -494,6 +494,85 @@ type ExportFormat = 'SQL' | 'SQL_DATA_ONLY' | 'JSON' | 'CSV_ZIP' | 'XML';
           </table>
         </div>
       }
+
+      <!-- Custom Confirmation & Progress Modal (replaces native browser confirm()) -->
+      @if (confirmModal(); as m) {
+        <div class="db-modal-backdrop" (click)="closeModal()">
+          <div class="db-modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="m.title">
+            <div class="db-modal-head" [class.danger]="m.tone === 'danger'" [class.info]="m.tone === 'info'">
+              <div class="db-modal-icon">
+                @if (restarting() && m.kind === 'RESTART') {
+                  <span class="db-spinner"></span>
+                } @else {
+                  <span>{{ m.icon }}</span>
+                }
+              </div>
+              <div style="flex:1;min-width:0">
+                <h3>{{ m.title }}</h3>
+                <p>{{ m.subtitle }}</p>
+              </div>
+              @if (!restarting() && !importing()) {
+                <button type="button" class="db-modal-close" (click)="closeModal()" aria-label="Close">✕</button>
+              }
+            </div>
+
+            <div class="db-modal-body">
+              @if (m.meta.length > 0) {
+                <div class="db-modal-meta">
+                  @for (item of m.meta; track item.label) {
+                    <div class="db-meta-item">
+                      <span>{{ item.label }}</span>
+                      <strong>{{ item.value }}</strong>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if (m.highlights.length > 0) {
+                <ul class="db-modal-list">
+                  @for (h of m.highlights; track h) {
+                    <li>{{ h }}</li>
+                  }
+                </ul>
+              }
+
+              @if (m.warning) {
+                <div class="db-modal-warning">
+                  <span>⚠️</span>
+                  <span>{{ m.warning }}</span>
+                </div>
+              }
+
+              @if (restarting() && m.kind === 'RESTART') {
+                <div class="db-progress-box">
+                  <span class="db-spinner dark"></span>
+                  <div>
+                    <strong>Restarting Backend Service...</strong>
+                    <small>{{ restartStatusMsg() || msgs.DB_RESTART_PROGRESS }}</small>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <div class="db-modal-foot">
+              @if (restarting() && m.kind === 'RESTART') {
+                <span class="muted" style="font-size:.8rem">Auto-detecting server reconnect...</span>
+              } @else {
+                <button type="button" class="btn btn-outline" (click)="closeModal()">Cancel</button>
+                <button
+                  type="button"
+                  class="btn"
+                  [class.btn-coral]="m.tone === 'danger'"
+                  [class.btn-primary]="m.tone !== 'danger'"
+                  (click)="executeModalAction()"
+                >
+                  {{ m.confirmLabel }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+      }
     }
   `,
   styles: [`
@@ -544,31 +623,82 @@ type ExportFormat = 'SQL' | 'SQL_DATA_ONLY' | 'JSON' | 'CSV_ZIP' | 'XML';
     .mode-card.danger.active { border-color: #DC2626; background: #FEF2F2; }
     .mode-card div { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; }
     .mode-card small { font-size: 0.72rem; line-height: 1.25; }
+
+    .db-modal-backdrop {
+      position: fixed; inset: 0; z-index: 120; background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center;
+      padding: 16px; animation: dbFadeIn 0.16s ease-out;
+    }
+    .db-modal-card {
+      width: 100%; max-width: 480px; background: #fff; border-radius: 16px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28); overflow: hidden;
+      border: 1px solid #E2E8F0; animation: dbPopIn 0.18s ease-out;
+    }
+    .db-modal-head {
+      display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px;
+      background: #F8FAFC; border-bottom: 1px solid #E2E8F0;
+    }
+    .db-modal-head.danger { background: linear-gradient(135deg, #FEF2F2 0%, #FFF7ED 100%); }
+    .db-modal-head.info { background: linear-gradient(135deg, #EEF2FF 0%, #F0F9FF 100%); }
+    .db-modal-head h3 { margin: 0 0 2px; font-size: 1.06rem; color: #0F172A; }
+    .db-modal-head p { margin: 0; font-size: 0.82rem; color: #475569; line-height: 1.35; }
+    .db-modal-icon {
+      width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 1.2rem;
+      background: #fff; border: 1px solid #E2E8F0; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    }
+    .db-modal-head.danger .db-modal-icon { border-color: #FECACA; }
+    .db-modal-head.info .db-modal-icon { border-color: #C7D2FE; }
+    .db-modal-close {
+      background: transparent; border: 0; color: #64748B; cursor: pointer;
+      width: 30px; height: 30px; border-radius: 8px; font-size: 0.95rem; flex-shrink: 0;
+    }
+    .db-modal-close:hover { background: rgba(15, 23, 42, 0.08); color: #0F172A; }
+    .db-modal-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+    .db-modal-meta {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px;
+      background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px;
+    }
+    .db-meta-item { display: flex; flex-direction: column; gap: 2px; }
+    .db-meta-item span { font-size: 0.7rem; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+    .db-meta-item strong { font-size: 0.85rem; color: #0F172A; word-break: break-word; }
+    .db-modal-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.84rem; color: #334155; }
+    .db-modal-warning {
+      display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px;
+      border-radius: 10px; background: #FFFBEB; border: 1px solid #FCD34D;
+      color: #92400E; font-size: 0.8rem; line-height: 1.35;
+    }
+    .db-progress-box {
+      display: flex; gap: 12px; align-items: center; padding: 12px 14px;
+      border-radius: 10px; background: #EEF2FF; border: 1px solid #C7D2FE; color: #1E3A8A;
+    }
+    .db-progress-box div { display: flex; flex-direction: column; gap: 2px; }
+    .db-progress-box strong { font-size: 0.86rem; }
+    .db-progress-box small { font-size: 0.78rem; color: #3730A3; }
+    .db-modal-foot {
+      padding: 14px 20px; background: #F8FAFC; border-top: 1px solid #E2E8F0;
+      display: flex; justify-content: flex-end; align-items: center; gap: 10px;
+    }
+    .db-spinner {
+      width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid #C7D2FE;
+      border-top-color: var(--indigo-mid); animation: dbSpin 0.75s linear infinite; display: inline-block;
+    }
+    .db-spinner.dark { width: 20px; height: 20px; flex-shrink: 0; }
+    @keyframes dbSpin { to { transform: rotate(360deg); } }
+    @keyframes dbFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes dbPopIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
   `]
 })
 export class DatabaseBackupComponent implements OnInit, OnDestroy {
   api = inject(AdminApiService);
-  coreSchemas = ['cms', 'catalog', 'orders', 'admin'];
+  msgs = ADMIN_CONSTANTS.MESSAGES;
+  coreSchemas = [...ADMIN_CONSTANTS.DB_BACKUP.CORE_SCHEMAS];
+  importAccept = ADMIN_CONSTANTS.DB_BACKUP.IMPORT_ACCEPT;
 
-  exportFormats: { code: ExportFormat; label: string; ext: string; desc: string }[] = [
-    { code: 'SQL', label: 'Full SQL', ext: '.sql', desc: 'Default full PostgreSQL dump: DROP TABLE, CREATE SCHEMA/TABLE, constraints, INSERT rows, FOREIGN KEYs, CREATE INDEX & sequence setval().' },
-    { code: 'SQL_DATA_ONLY', label: 'SQL Data', ext: '.sql', desc: 'Data-only SQL script: DELETE FROM + INSERT INTO + sequence setval() (keeps existing schema & indexes).' },
-    { code: 'JSON', label: 'JSON', ext: '.json', desc: 'Portable JSON snapshot supporting MERGE (upsert) and REPLACE imports across Local & Cloud DBs.' },
-    { code: 'CSV_ZIP', label: 'CSV ZIP', ext: '.zip', desc: 'ZIP archive with one UTF-8 CSV file per table (Excel/Sheets ready) + manifest.json for re-import.' },
-    { code: 'XML', label: 'XML', ext: '.xml', desc: 'Structured XML archive of all tables & rows with Base64 binary values for archival & import.' }
-  ];
+  exportFormats = [...ADMIN_CONSTANTS.DB_BACKUP.EXPORT_FORMATS];
 
-  exportFormat = signal<ExportFormat>('SQL');
-  sqlOpts = {
-    includeDrop: true,
-    includeCreate: true,
-    includeDelete: false,
-    includeInsert: true,
-    includeIndexes: true,
-    includeForeignKeys: true,
-    includeSequences: true,
-    includeTransaction: true
-  };
+  exportFormat = signal<ExportFormat>(ADMIN_CONSTANTS.DEFAULTS.EXPORT_FORMAT);
+  sqlOpts = { ...ADMIN_CONSTANTS.DB_BACKUP.DEFAULT_SQL_OPTIONS };
 
   summary = signal<BackupSummary | null>(null);
   loading = signal(false);
@@ -581,11 +711,11 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
   successMsg = signal('');
   private restartPollTimer: any;
 
-  exportSchemas = signal<string[]>(['cms', 'catalog', 'orders', 'admin']);
+  exportSchemas = signal<string[]>([...ADMIN_CONSTANTS.DB_BACKUP.CORE_SCHEMAS]);
   selectedFile = signal<File | null>(null);
   preview = signal<any | null>(null);
   importSchemas = signal<string[]>([]);
-  importMode: 'REPLACE' | 'MERGE' = 'MERGE';
+  importMode: 'REPLACE' | 'MERGE' = ADMIN_CONSTANTS.DEFAULTS.IMPORT_MODE;
   importResult = signal<any | null>(null);
 
   history = signal<any[]>([]);
@@ -594,15 +724,55 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
   historyOffset = signal(0);
   historyType = 'ALL';
 
+  confirmModal = signal<{
+    kind: 'RESTART' | 'IMPORT';
+    tone: 'danger' | 'info';
+    icon: string;
+    title: string;
+    subtitle: string;
+    confirmLabel: string;
+    meta: { label: string; value: string }[];
+    highlights: string[];
+    warning?: string;
+  } | null>(null);
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && this.confirmModal() && !this.restarting() && !this.importing()) {
+      this.closeModal();
+    }
+  };
+
   ngOnInit() {
     if (this.api.hasPage('DB_BACKUP')) {
       this.loadSummary();
       this.loadHistory();
     }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', this.onKeyDown);
+    }
   }
 
   ngOnDestroy() {
     if (this.restartPollTimer) clearTimeout(this.restartPollTimer);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this.onKeyDown);
+    }
+  }
+
+  closeModal() {
+    if (this.restarting() || this.importing()) return;
+    this.confirmModal.set(null);
+  }
+
+  executeModalAction() {
+    const m = this.confirmModal();
+    if (!m) return;
+    if (m.kind === 'RESTART') {
+      this.startRestartBackend();
+    } else if (m.kind === 'IMPORT') {
+      this.confirmModal.set(null);
+      this.executeImport();
+    }
   }
 
   availableSchemas(): string[] {
@@ -646,7 +816,7 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
       },
       error: err => {
         this.loading.set(false);
-        this.errorMsg.set(err?.error?.message || 'Failed to load database summary.');
+        this.errorMsg.set(err?.error?.message || this.msgs.DB_SUMMARY_ERROR);
       }
     });
   }
@@ -702,13 +872,13 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
         this.exporting.set(false);
         const blob = resp.body;
         if (!blob) {
-          this.errorMsg.set('Empty backup response received.');
+          this.errorMsg.set(this.msgs.DB_EXPORT_EMPTY);
           return;
         }
         const cd = resp.headers.get('Content-Disposition') || '';
         const match = /filename="?([^";]+)"?/i.exec(cd);
         const ext = this.activeFormatExt();
-        const filename = match?.[1] || `aarogyam-db-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}${ext}`;
+        const filename = match?.[1] || `${ADMIN_CONSTANTS.DEFAULTS.BACKUP_FILE_PREFIX}${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}${ext}`;
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -722,7 +892,7 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
       },
       error: err => {
         this.exporting.set(false);
-        this.readBlobError(err, 'Database export failed.');
+        this.readBlobError(err, this.msgs.DB_EXPORT_ERROR);
       }
     });
   }
@@ -752,7 +922,7 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
       error: err => {
         this.previewing.set(false);
         this.selectedFile.set(null);
-        this.errorMsg.set(err?.error?.message || 'Invalid backup file.');
+        this.errorMsg.set(err?.error?.message || this.msgs.DB_BACKUP_INVALID);
       }
     });
   }
@@ -781,12 +951,67 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
     const schemas = this.importSchemas();
     if (!isSql && schemas.length === 0) return;
 
-    const msg = isSql
-      ? `FULL SQL RESTORE WARNING:\nThis will execute ${p.totalStatements} SQL statement(s) from "${file.name}" inside a single transaction (rolling back automatically on error).\n\nContinue?`
-      : this.importMode === 'REPLACE'
-        ? `FULL RESTORE WARNING:\nThis will ERASE and REPLACE all data in schemas [${schemas.join(', ')}] using "${file.name}".\n\nContinue?`
-        : `Merge "${file.name}" into schemas [${schemas.join(', ')}]? Existing rows not in the backup will be kept.`;
-    if (!confirm(msg)) return;
+    if (isSql) {
+      this.confirmModal.set({
+        kind: 'IMPORT',
+        tone: 'danger',
+        icon: '🗄️',
+        title: this.msgs.DB_SQL_MODAL.TITLE,
+        subtitle: this.msgs.DB_SQL_MODAL.SUBTITLE,
+        confirmLabel: this.msgs.DB_SQL_MODAL.CONFIRM_LABEL,
+        meta: [
+          { label: 'File', value: file.name },
+          { label: 'Statements', value: String(p.totalStatements) },
+          { label: 'Tables', value: String(p.matchedTables) },
+          { label: 'Size', value: this.formatBytes(p.fileSizeBytes) }
+        ],
+        highlights: [...this.msgs.DB_SQL_MODAL.HIGHLIGHTS],
+        warning: this.msgs.DB_SQL_MODAL.WARNING
+      });
+    } else if (this.importMode === 'REPLACE') {
+      this.confirmModal.set({
+        kind: 'IMPORT',
+        tone: 'danger',
+        icon: '⚠️',
+        title: this.msgs.DB_REPLACE_MODAL.TITLE,
+        subtitle: this.msgs.DB_REPLACE_MODAL.SUBTITLE,
+        confirmLabel: this.msgs.DB_REPLACE_MODAL.CONFIRM_LABEL,
+        meta: [
+          { label: 'File', value: file.name },
+          { label: 'Format', value: p.fileFormat },
+          { label: 'Schemas', value: schemas.join(', ') },
+          { label: 'Rows', value: String(p.totalRows) }
+        ],
+        highlights: [...this.msgs.DB_REPLACE_MODAL.HIGHLIGHTS],
+        warning: this.msgs.DB_REPLACE_MODAL.WARNING
+      });
+    } else {
+      this.confirmModal.set({
+        kind: 'IMPORT',
+        tone: 'info',
+        icon: '⬆️',
+        title: `Merge ${p.fileFormat} Into Database?`,
+        subtitle: this.msgs.DB_MERGE_MODAL.SUBTITLE,
+        confirmLabel: `Merge ${p.fileFormat}`,
+        meta: [
+          { label: 'File', value: file.name },
+          { label: 'Format', value: p.fileFormat },
+          { label: 'Schemas', value: schemas.join(', ') },
+          { label: 'Rows', value: String(p.totalRows) }
+        ],
+        highlights: [...this.msgs.DB_MERGE_MODAL.HIGHLIGHTS]
+      });
+    }
+  }
+
+  private executeImport() {
+    const file = this.selectedFile();
+    const p = this.preview();
+    if (!file || !p) return;
+
+    const isSql = p.fileFormat === 'SQL';
+    const schemas = this.importSchemas();
+    if (!isSql && schemas.length === 0) return;
 
     this.errorMsg.set('');
     this.successMsg.set('');
@@ -805,7 +1030,7 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
       },
       error: err => {
         this.importing.set(false);
-        this.errorMsg.set(err?.error?.message || 'Database import failed. No changes were committed.');
+        this.errorMsg.set(err?.error?.message || this.msgs.DB_IMPORT_ERROR);
         this.loadHistory();
       }
     });
@@ -813,37 +1038,59 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
 
   confirmRestartBackend() {
     if (this.restarting()) return;
-    if (!confirm('Restart the Spring Boot backend service now?\n\nActive requests will pause for ~5–15 seconds while the server reloads. Your login session will remain active.')) {
-      return;
-    }
+    const s = this.summary();
+    this.confirmModal.set({
+      kind: 'RESTART',
+      tone: 'danger',
+      icon: '🔄',
+      title: this.msgs.DB_RESTART_MODAL.TITLE,
+      subtitle: this.msgs.DB_RESTART_MODAL.SUBTITLE,
+      confirmLabel: this.msgs.DB_RESTART_MODAL.CONFIRM_LABEL,
+      meta: [
+        { label: 'Database', value: s ? `${s.mode} DB` : '—' },
+        { label: 'Uptime', value: s ? this.formatUptime(s.uptimeSeconds || 0) : '—' },
+        { label: 'Restarts', value: String(s?.restartCount ?? 0) },
+        { label: 'Started', value: s?.startedAt ? this.formatTime(s.startedAt) : '—' }
+      ],
+      highlights: [...this.msgs.DB_RESTART_MODAL.HIGHLIGHTS],
+      warning: this.msgs.DB_RESTART_MODAL.WARNING
+    });
+  }
+
+  private startRestartBackend() {
     this.errorMsg.set('');
     this.successMsg.set('');
     this.restarting.set(true);
-    this.restartStatusMsg.set('Scheduling backend restart...');
+    this.restartStatusMsg.set(this.msgs.DB_RESTART_SCHEDULING);
     const previousStartedAt = this.summary()?.startedAt || '';
 
     this.api.restartBackend().subscribe({
       next: res => {
         const baseline = res?.previousStartedAt || previousStartedAt;
-        this.restartStatusMsg.set('Restart triggered — waiting for backend to come back online...');
+        this.restartStatusMsg.set(this.msgs.DB_RESTART_WAITING);
         this.pollUntilRestarted(baseline, 0);
       },
       error: err => {
         this.restarting.set(false);
         this.restartStatusMsg.set('');
-        this.errorMsg.set(err?.error?.message || 'Could not trigger backend restart.');
+        this.confirmModal.set(null);
+        this.errorMsg.set(err?.error?.message || this.msgs.DB_RESTART_ERROR);
       }
     });
   }
 
   private pollUntilRestarted(previousStartedAt: string, attempt: number) {
-    if (attempt > 30) {
+    const maxAttempts = ADMIN_CONSTANTS.TIMING.RESTART_MAX_ATTEMPTS;
+    if (attempt > maxAttempts) {
       this.restarting.set(false);
       this.restartStatusMsg.set('');
-      this.errorMsg.set('Backend took longer than expected to respond. Click Refresh to check status.');
+      this.confirmModal.set(null);
+      this.errorMsg.set(this.msgs.DB_RESTART_TIMEOUT);
       return;
     }
-    const delayMs = attempt === 0 ? 2500 : 2000;
+    const delayMs = attempt === 0
+      ? ADMIN_CONSTANTS.TIMING.RESTART_INITIAL_DELAY_MS
+      : ADMIN_CONSTANTS.TIMING.RESTART_POLL_INTERVAL_MS;
     this.restartPollTimer = setTimeout(() => {
       this.api.keepAlive().subscribe({
         next: status => {
@@ -853,16 +1100,17 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
           if ((changed && upAndNotRestarting) || (!previousStartedAt && attempt >= 2 && upAndNotRestarting)) {
             this.restarting.set(false);
             this.restartStatusMsg.set('');
+            this.confirmModal.set(null);
             this.successMsg.set(`Backend service restarted and is back online (restart #${status?.restartCount ?? 1}).`);
             this.loadSummary();
             this.loadHistory();
           } else {
-            this.restartStatusMsg.set(`Waiting for backend restart to finish... (check ${attempt + 1}/30)`);
+            this.restartStatusMsg.set(`Waiting for backend restart to finish... (check ${attempt + 1}/${maxAttempts})`);
             this.pollUntilRestarted(previousStartedAt, attempt + 1);
           }
         },
         error: () => {
-          this.restartStatusMsg.set(`Backend is restarting... (check ${attempt + 1}/30)`);
+          this.restartStatusMsg.set(`Backend is restarting... (check ${attempt + 1}/${maxAttempts})`);
           this.pollUntilRestarted(previousStartedAt, attempt + 1);
         }
       });

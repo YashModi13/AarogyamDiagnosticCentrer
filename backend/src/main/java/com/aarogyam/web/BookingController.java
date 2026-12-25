@@ -18,16 +18,19 @@ public class BookingController {
     private final CollectionSlotRepository slots;
     private final AppProperties props;
     private final NotificationService notificationService;
+    private final StaffNotificationService staffNotifications;
 
     public BookingController(
             BookingRepository bookings,
             CollectionSlotRepository slots,
             AppProperties props,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            StaffNotificationService staffNotifications) {
         this.bookings = bookings;
         this.slots = slots;
         this.props = props;
         this.notificationService = notificationService;
+        this.staffNotifications = staffNotifications;
     }
 
     @PostMapping
@@ -57,6 +60,12 @@ public class BookingController {
         Booking saved = bookings.save(b);
 
         var notif = notificationService.notifyBookingStatus(saved);
+        staffNotifications.notifyRoles(
+                java.util.Set.of("SUPER_ADMIN", "ADMIN", "PHLEBOTOMIST"),
+                "BOOKING", "INFO",
+                "New Booking #" + saved.getId() + " (" + (saved.isHomeCollection() ? "Home" : "Centre") + ")",
+                saved.getPatientName() + " booked for " + saved.getPreferredDate() + " (" + saved.getTimeSlot() + ").",
+                "BOOKING", saved.getId());
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("bookingId", saved.getId());
@@ -93,6 +102,6 @@ public class BookingController {
                     return ResponseEntity.ok(res);
                 })
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
-                        .body(Map.of("message", "No booking found matching Booking ID #" + bookingId + " and mobile " + phone)));
+                        .body(Map.of("message", "No booking found matching the provided Booking ID and mobile number.")));
     }
 }

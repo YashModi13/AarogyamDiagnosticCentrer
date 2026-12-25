@@ -24,6 +24,8 @@ public class AppProperties {
     private String fast2smsApiUrl;
     private int defaultPageSize = 10;
     private int maxPageSize = 100;
+    private boolean bindTokenUa = true;
+    private boolean bindTokenIp = true;
 
     public static class EnvTarget {
         private String dbUrl;
@@ -82,4 +84,8 @@ public class AppProperties {
     public void setDefaultPageSize(int v) { this.defaultPageSize = v; }
     public int getMaxPageSize() { return maxPageSize; }
     public void setMaxPageSize(int v) { this.maxPageSize = v; }
+    public boolean isBindTokenUa() { return bindTokenUa; }
+    public void setBindTokenUa(boolean v) { this.bindTokenUa = v; }
+    public boolean isBindTokenIp() { return bindTokenIp; }
+    public void setBindTokenIp(boolean v) { this.bindTokenIp = v; }
 }

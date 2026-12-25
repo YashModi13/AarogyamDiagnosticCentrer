@@ -358,8 +358,10 @@ export class ApiService {
     );
   }
 
-  markNotificationRead(id: number): Observable<CustomerNotification> {
-    return this.http.patch<CustomerNotification>(`${REST_URLS.NOTIFICATIONS}/${id}/read`, {});
+  markNotificationRead(id: number, phone?: string): Observable<CustomerNotification> {
+    let params = new HttpParams();
+    if (phone) params = params.set('phone', phone);
+    return this.http.patch<CustomerNotification>(`${REST_URLS.NOTIFICATIONS}/${id}/read`, {}, { params });
   }
 
   markAllNotificationsRead(phone: string): Observable<{ updated: boolean }> {

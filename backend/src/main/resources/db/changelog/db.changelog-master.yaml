@@ -41,3 +41,7 @@ databaseChangeLog:
       file: db/changelog/020-backend-restart-permission.sql
   - include:
       file: db/changelog/021-performance-indexes.sql
+  - include:
+      file: db/changelog/022-themes-profile-notifications-security.sql
+  - include:
+      file: db/changelog/023-zero-trust-sessions.sql

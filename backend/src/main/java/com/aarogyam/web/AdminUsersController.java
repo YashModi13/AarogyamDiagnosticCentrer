@@ -111,6 +111,10 @@ public class AdminUsersController {
         if (uname.isEmpty() || rawPass.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Username and password cannot be blank."));
         }
+        String strengthErr = PasswordSecurityUtil.validateStrength(rawPass);
+        if (strengthErr != null) {
+            return ResponseEntity.badRequest().body(Map.of("message", strengthErr));
+        }
         if (users.existsByUsernameIgnoreCase(uname)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Username already exists."));
         }
@@ -121,7 +125,7 @@ public class AdminUsersController {
         u.setFullName(AdminAuthController.cleanText(body.fullName()));
         u.setPhone(body.phone() != null ? AdminAuthController.cleanText(body.phone()) : null);
         u.setRole(role);
-        u.setPasswordHash(AdminSessionService.sha256Hex(rawPass));
+        u.setPasswordHash(PasswordSecurityUtil.hashPassword(rawPass));
         u.setActive(true);
         u.setCreatedBy(actor != null ? actor.username() : "SUPER_ADMIN");
         AdminUser saved = users.save(u);
@@ -153,12 +157,24 @@ public class AdminUsersController {
                 credsChanged = true;
             }
         }
+        if ("SUPER_ADMIN".equalsIgnoreCase(u.getRole()) && !"SUPER_ADMIN".equalsIgnoreCase(role) && u.isActive()) {
+            long activeSupers = users.findByActiveTrueOrderByRoleAscFullNameAsc().stream()
+                    .filter(su -> "SUPER_ADMIN".equalsIgnoreCase(su.getRole())).count();
+            if (activeSupers <= 1) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("message", "Cannot demote the last active SUPER_ADMIN account."));
+            }
+        }
         u.setFullName(AdminAuthController.cleanText(body.fullName()));
         u.setPhone(body.phone() != null ? AdminAuthController.cleanText(body.phone()) : null);
         u.setRole(role);
         String cleanNewPass = AdminAuthController.cleanText(body.newPassword());
         if (!cleanNewPass.isEmpty()) {
-            u.setPasswordHash(AdminSessionService.sha256Hex(cleanNewPass));
+            String strengthErr = PasswordSecurityUtil.validateStrength(cleanNewPass);
+            if (strengthErr != null) {
+                return ResponseEntity.badRequest().body(Map.of("message", strengthErr));
+            }
+            u.setPasswordHash(PasswordSecurityUtil.hashPassword(cleanNewPass));
             credsChanged = true;
         }
         if (credsChanged) {
@@ -166,6 +182,9 @@ public class AdminUsersController {
         }
         u.setUpdatedAt(LocalDateTime.now());
         AdminUser saved = users.save(u);
+        if (credsChanged) {
+            sessions.revokeByUserId(saved.getId(), "ADMIN_CREDENTIALS_UPDATED");
+        }
 
         audit.log(req, "UPDATE_USER", "STAFF_USER", saved.getId(),
                 "Updated staff user " + saved.getFullName() + " (" + saved.getUsername() + " / " + saved.getRole() + ")"
@@ -183,6 +202,14 @@ public class AdminUsersController {
         if (opt.isEmpty()) return ResponseEntity.notFound().build();
 
         AdminUser u = opt.get();
+        if (!body.active() && "SUPER_ADMIN".equalsIgnoreCase(u.getRole()) && u.isActive()) {
+            long activeSupers = users.findByActiveTrueOrderByRoleAscFullNameAsc().stream()
+                    .filter(su -> "SUPER_ADMIN".equalsIgnoreCase(su.getRole())).count();
+            if (activeSupers <= 1) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("message", "Cannot deactivate the last active SUPER_ADMIN account."));
+            }
+        }
         u.setActive(body.active());
         u.setUpdatedAt(LocalDateTime.now());
         AdminUser saved = users.save(u);

@@ -26,16 +26,9 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
           </select>
           <select [(ngModel)]="entityFilter" (change)="onFilterChange()" style="width:auto">
             <option value="ALL">All Entities</option>
-            <option value="AUTH">AUTH</option>
-            <option value="STAFF_USER">STAFF_USER</option>
-            <option value="BOOKING">BOOKING</option>
-            <option value="PRESCRIPTION">PRESCRIPTION</option>
-            <option value="INQUIRY">INQUIRY</option>
-            <option value="PACKAGE">PACKAGE</option>
-            <option value="TEST">TEST</option>
-            <option value="OFFER">OFFER</option>
-            <option value="CMS">CMS</option>
-            <option value="DATABASE">DATABASE</option>
+            @for (ent of auditEntities; track ent) {
+              <option [value]="ent">{{ ent }}</option>
+            }
           </select>
           <button type="button" class="btn btn-outline btn-sm" (click)="load()">↻ Refresh</button>
         </div>
@@ -73,6 +66,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
 })
 export class AuditLogsComponent implements OnInit {
   api = inject(AdminApiService);
+  auditEntities = [...ADMIN_CONSTANTS.AUDIT_ENTITIES];
   list = signal<any[]>([]);
   total = signal(0);
   limit = signal<number>(ADMIN_CONSTANTS.PAGINATION.DEFAULT_LIMIT);

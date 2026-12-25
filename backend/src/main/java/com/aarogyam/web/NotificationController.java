@@ -46,16 +46,27 @@ public class NotificationController {
     }
 
     @PatchMapping("/notifications/{id}/read")
-    public ResponseEntity<CustomerNotification> markRead(@PathVariable Long id) {
-        return notifications.findById(id).map(n -> {
-            n.setRead(true);
-            return ResponseEntity.ok(notifications.save(n));
-        }).orElseGet(() -> ResponseEntity.notFound().build());
+    public ResponseEntity<?> markRead(@PathVariable Long id, @RequestParam String phone) {
+        String clean = phone == null ? "" : phone.trim();
+        if (!clean.matches("^[6-9]\\d{9}$")) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Valid mobile number is required."));
+        }
+        // IDOR protection: verify notification belongs to the requesting customer phone
+        return notifications.findById(id)
+                .filter(n -> clean.equals(n.getPhone()))
+                .map(n -> {
+                    n.setRead(true);
+                    return ResponseEntity.ok(notifications.save(n));
+                })
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @PostMapping("/notifications/read-all")
-    public Map<String, Object> markAllRead(@RequestParam String phone) {
+    public ResponseEntity<Map<String, Object>> markAllRead(@RequestParam String phone) {
         String clean = phone == null ? "" : phone.trim();
+        if (!clean.matches("^[6-9]\\d{9}$")) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Valid mobile number is required."));
+        }
         List<CustomerNotification> list = notifications.findTop30ByPhoneOrderByCreatedAtDescIdDesc(clean);
         for (CustomerNotification n : list) {
             if (!n.isRead()) {
@@ -63,7 +74,7 @@ public class NotificationController {
                 notifications.save(n);
             }
         }
-        return Map.of("updated", true);
+        return ResponseEntity.ok(Map.of("updated", true));
     }
 
     @GetMapping("/admin/notifications")

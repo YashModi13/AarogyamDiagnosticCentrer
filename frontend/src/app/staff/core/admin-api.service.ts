@@ -6,6 +6,44 @@ import { ADMIN_CONSTANTS } from '../../core/constant';
 
 export type StaffRole = 'SUPER_ADMIN' | 'ADMIN' | 'PHLEBOTOMIST' | 'LAB_TECHNICIAN' | 'PATHOLOGIST';
 
+export interface UiTheme {
+  themeCode: string;
+  themeName: string;
+  description?: string;
+  mode: 'LIGHT' | 'DARK' | string;
+  sidebarBg: string;
+  sidebarText: string;
+  sidebarMuted: string;
+  sidebarActiveBg: string;
+  sidebarActiveText: string;
+  primaryColor: string;
+  primaryMidColor: string;
+  accentColor: string;
+  accentHoverColor: string;
+  bgColor: string;
+  surfaceColor: string;
+  topbarBg: string;
+  borderColor: string;
+  textColor: string;
+  mutedColor: string;
+  tableHeadBg: string;
+  tableHoverBg: string;
+  inputBg: string;
+  displayOrder?: number;
+}
+
+export interface StaffNotification {
+  id: number;
+  category: string;
+  severity: string;
+  title: string;
+  message: string;
+  entityType?: string;
+  entityId?: string;
+  read: boolean;
+  createdAt: string;
+}
+
 export interface AdminUserSession {
   userId: number;
   token: string;
@@ -14,6 +52,13 @@ export interface AdminUserSession {
   expiresAt?: string;
   username: string;
   fullName: string;
+  phone?: string;
+  jobTitle?: string;
+  bio?: string;
+  avatarColor?: string;
+  preferredTheme?: string;
+  lastLoginAt?: string;
+  activeTheme?: UiTheme;
   role: StaffRole;
   roleTitle?: string;
   workScope?: string;
@@ -45,6 +90,10 @@ export class AdminApiService {
 
   session = signal<AdminUserSession | null>(this.loadSession());
   lookups = signal<Record<string, LookupOption[]>>({});
+  availableThemes = signal<UiTheme[]>([]);
+  activeTheme = signal<UiTheme | null>(this.loadSession()?.activeTheme || null);
+  staffUnreadCount = signal<number>(0);
+  recentStaffNotifications = signal<StaffNotification[]>([]);
 
   role = computed(() => (this.session()?.role || '').toUpperCase());
   isSuperAdmin = computed(() => this.role() === 'SUPER_ADMIN');
@@ -131,14 +180,21 @@ export class AdminApiService {
   login(username: string, password: string): Observable<AdminUserSession> {
     return this.http.post<AdminUserSession>(ADMIN_REST_URLS.AUTH_LOGIN, { username, password }).pipe(
       tap(res => {
-        this.session.set(res);
-        try {
-          localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN, res.token);
-          localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER, JSON.stringify(res));
-        } catch {}
+        this.persistSession(res);
+        if (res.activeTheme) this.activeTheme.set(res.activeTheme);
         this.loadLookups();
+        this.loadThemes();
+        this.refreshStaffNotifications();
       })
     );
+  }
+
+  private persistSession(res: AdminUserSession) {
+    this.session.set(res);
+    try {
+      localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN, res.token);
+      localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER, JSON.stringify(res));
+    } catch {}
   }
 
   logout() {
@@ -151,6 +207,9 @@ export class AdminApiService {
 
   clearLocalSession() {
     this.session.set(null);
+    this.activeTheme.set(null);
+    this.staffUnreadCount.set(0);
+    this.recentStaffNotifications.set([]);
     try {
       localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.TOKEN);
       localStorage.removeItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER);
@@ -164,15 +223,113 @@ export class AdminApiService {
         const cur = this.session();
         if (cur && me) {
           if (Object.keys(this.lookups()).length === 0) this.loadLookups();
+          if (this.availableThemes().length === 0) this.loadThemes();
           const merged: AdminUserSession = { ...cur, ...me };
-          this.session.set(merged);
-          try {
-            localStorage.setItem(ADMIN_CONSTANTS.STORAGE_KEYS.USER, JSON.stringify(merged));
-          } catch {}
+          this.persistSession(merged);
+          if (merged.activeTheme) this.activeTheme.set(merged.activeTheme);
+          this.refreshStaffNotifications();
         }
       },
       error: () => { this.logout(); onExpired?.(); }
     });
+  }
+
+  loadThemes() {
+    this.get<UiTheme[]>(ADMIN_REST_URLS.THEMES).subscribe({
+      next: list => {
+        this.availableThemes.set(list || []);
+        const code = this.session()?.preferredTheme;
+        if (code && !this.activeTheme()) {
+          const match = list.find(t => t.themeCode === code);
+          if (match) this.activeTheme.set(match);
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  selectTheme(themeCode: string): Observable<{ preferredTheme: string; activeTheme: UiTheme }> {
+    return this.put<{ preferredTheme: string; activeTheme: UiTheme }>(ADMIN_REST_URLS.PROFILE_THEME, { themeCode }).pipe(
+      tap(res => {
+        this.activeTheme.set(res.activeTheme);
+        const cur = this.session();
+        if (cur) {
+          this.persistSession({ ...cur, preferredTheme: res.preferredTheme, activeTheme: res.activeTheme });
+        }
+      })
+    );
+  }
+
+  getProfile(): Observable<any> { return this.get(ADMIN_REST_URLS.PROFILE); }
+  updateProfile(body: any): Observable<any> {
+    return this.put<any>(ADMIN_REST_URLS.PROFILE, body).pipe(
+      tap(res => {
+        if (res?.activeTheme) this.activeTheme.set(res.activeTheme);
+        const cur = this.session();
+        if (cur) {
+          this.persistSession({
+            ...cur,
+            fullName: res.fullName ?? cur.fullName,
+            phone: res.phone ?? cur.phone,
+            jobTitle: res.jobTitle ?? cur.jobTitle,
+            bio: res.bio ?? cur.bio,
+            avatarColor: res.avatarColor ?? cur.avatarColor,
+            preferredTheme: res.preferredTheme ?? cur.preferredTheme,
+            activeTheme: res.activeTheme ?? cur.activeTheme
+          });
+        }
+      })
+    );
+  }
+
+  changePassword(currentPassword: string, newPassword: string): Observable<any> {
+    return this.post<any>(ADMIN_REST_URLS.AUTH_CHANGE_PASSWORD, { currentPassword, newPassword }).pipe(
+      tap(res => {
+        const cur = this.session();
+        if (cur && res?.token) {
+          this.persistSession({ ...cur, token: res.token, expiresAt: res.expiresAt || cur.expiresAt });
+        }
+      })
+    );
+  }
+
+  myActivityPage(limit: number, offset: number): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset);
+    return this.get(ADMIN_REST_URLS.PROFILE_ACTIVITY, params);
+  }
+
+  refreshStaffNotifications() {
+    if (!this.session()?.token) return;
+    this.get<{ unreadCount: number; items: StaffNotification[] }>(ADMIN_REST_URLS.STAFF_NOTIFICATIONS).subscribe({
+      next: res => {
+        this.staffUnreadCount.set(res.unreadCount || 0);
+        this.recentStaffNotifications.set(res.items || []);
+      },
+      error: () => {}
+    });
+  }
+
+  staffNotificationsPage(limit: number, offset: number, unreadOnly = false): Observable<any> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset).set('unreadOnly', String(unreadOnly));
+    return this.get(ADMIN_REST_URLS.STAFF_NOTIFICATIONS, params);
+  }
+
+  markStaffNotificationRead(id: number): Observable<StaffNotification> {
+    return this.patch<StaffNotification>(`${ADMIN_REST_URLS.STAFF_NOTIFICATIONS}/${id}/read`, {}).pipe(
+      tap(() => this.refreshStaffNotifications())
+    );
+  }
+
+  markAllStaffNotificationsRead(): Observable<any> {
+    return this.post(`${ADMIN_REST_URLS.STAFF_NOTIFICATIONS}/read-all`, {}).pipe(
+      tap(() => this.refreshStaffNotifications())
+    );
+  }
+
+  deleteStaffNotification(id: number): Observable<any> {
+    return this.del(`${ADMIN_REST_URLS.STAFF_NOTIFICATIONS}/${id}`).pipe(
+      tap(() => this.refreshStaffNotifications())
+    );
   }
 
   loadLookups() {
