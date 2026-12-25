@@ -219,9 +219,27 @@ export class AdminApiService {
     const params = new HttpParams().set('limit', limit).set('offset', offset).set('type', type);
     return this.get(`${ADMIN_REST_URLS.DATABASE}/history`, params);
   }
-  exportDatabase(schemas?: string[]): Observable<HttpResponse<Blob>> {
-    let params = new HttpParams();
+  exportDatabase(
+    schemas?: string[],
+    format = 'SQL',
+    sqlOptions?: {
+      includeDrop?: boolean;
+      includeCreate?: boolean;
+      includeDelete?: boolean;
+      includeInsert?: boolean;
+      includeIndexes?: boolean;
+      includeForeignKeys?: boolean;
+      includeSequences?: boolean;
+      includeTransaction?: boolean;
+    }
+  ): Observable<HttpResponse<Blob>> {
+    let params = new HttpParams().set('format', format);
     if (schemas && schemas.length > 0) params = params.set('schemas', schemas.join(','));
+    if (sqlOptions) {
+      Object.entries(sqlOptions).forEach(([k, v]) => {
+        if (v !== undefined) params = params.set(k, String(v));
+      });
+    }
     return this.http.get(`${ADMIN_REST_URLS.DATABASE}/export`, {
       headers: this.headers(),
       params,

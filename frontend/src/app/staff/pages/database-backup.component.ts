@@ -17,6 +17,8 @@ interface BackupSummary {
   canExport: boolean;
   canImport: boolean;
   canRestart: boolean;
+  defaultExportFormat?: string;
+  defaultImportFormat?: string;
   startedAt?: string;
   uptimeSeconds?: number;
   restarting?: boolean;
@@ -26,6 +28,8 @@ interface BackupSummary {
   schemas: SchemaSummary[];
   generatedAt: string;
 }
+
+type ExportFormat = 'SQL' | 'SQL_DATA_ONLY' | 'JSON' | 'CSV_ZIP' | 'XML';
 
 @Component({
   selector: 'app-database-backup',
@@ -40,7 +44,7 @@ interface BackupSummary {
       <div class="page-head">
         <div>
           <h2>Database Export &amp; Import</h2>
-          <p class="muted">Role- &amp; permission-based full PostgreSQL backup and restore across <code>cms</code>, <code>catalog</code>, <code>orders</code>, and <code>admin</code> schemas</p>
+          <p class="muted">Whole Aarogyam PostgreSQL backup &amp; restore in <b>.sql (default)</b>, <code>.json</code>, <code>.zip (CSV)</code>, and <code>.xml</code> with role- &amp; permission-based access</p>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           @if (summary(); as s) {
@@ -146,8 +150,8 @@ interface BackupSummary {
         <section class="card panel">
           <div class="panel-head">
             <div>
-              <h3>⬇️ Export Full Database</h3>
-              <p class="muted">Download selected schemas (including uploaded files &amp; images) as a portable JSON backup.</p>
+              <h3>⬇️ Export Whole Database</h3>
+              <p class="muted">Default format is full <b>.sql</b> (DROP, CREATE, INDEX, INSERT, FK &amp; sequence reset). Also supports JSON, CSV ZIP, and XML.</p>
             </div>
             <span class="pill" [class.pill-green]="canExport()" [class.pill-red]="!canExport()">
               EXPORT_DATABASE
@@ -160,28 +164,70 @@ interface BackupSummary {
               <p class="muted">Ask a <b>SUPER_ADMIN</b> to enable the <code>EXPORT_DATABASE</code> action for role <code>{{ api.role() }}</code> under Staff Users &amp; Roles.</p>
             </div>
           } @else {
-            <div class="schema-select-grid">
-              @for (sc of allSchemas; track sc) {
-                <label class="schema-chip" [class.checked]="exportSchemas().includes(sc)">
-                  <input type="checkbox" [checked]="exportSchemas().includes(sc)" (change)="toggleExportSchema(sc)" />
-                  <div>
-                    <strong>{{ sc }}</strong>
-                    <small class="muted">{{ schemaRowCount(sc) }} rows</small>
-                  </div>
-                </label>
-              }
+            <div>
+              <label style="font-size:.82rem;font-weight:700;display:block;margin-bottom:6px">Export Format</label>
+              <div class="format-grid">
+                @for (f of exportFormats; track f.code) {
+                  <button
+                    type="button"
+                    class="format-pill"
+                    [class.active]="exportFormat() === f.code"
+                    (click)="exportFormat.set(f.code)"
+                  >
+                    <strong>{{ f.label }}</strong>
+                    <small>{{ f.ext }}</small>
+                  </button>
+                }
+              </div>
+              <small class="muted" style="display:block;margin-top:6px">{{ activeFormatDesc() }}</small>
             </div>
 
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px">
+            @if (exportFormat() === 'SQL') {
+              <div class="sql-opts-box">
+                <label style="font-size:.8rem;font-weight:700;display:block;margin-bottom:6px">SQL Script Contents</label>
+                <div class="sql-opts-grid">
+                  <label class="opt-check"><input type="checkbox" [(ngModel)]="sqlOpts.includeDrop" /> <span>DROP TABLE IF EXISTS</span></label>
+                  <label class="opt-check"><input type="checkbox" [(ngModel)]="sqlOpts.includeCreate" /> <span>CREATE SCHEMA / TABLE</span></label>
+                  <label class="opt-check"><input type="checkbox" [(ngModel)]="sqlOpts.includeIndexes" /> <span>CREATE INDEX</span></label>
+                  <label class="opt-check"><input type="checkbox" [(ngModel)]="sqlOpts.includeForeignKeys" /> <span>FOREIGN KEY Constraints</span></label>
+                  <label class="opt-check"><input type="checkbox" [(ngModel)]="sqlOpts.includeInsert" /> <span>INSERT Data Rows</span></label>
+                  <label class="opt-check"><input type="checkbox" [(ngModel)]="sqlOpts.includeSequences" /> <span>Sequence setval()</span></label>
+                  <label class="opt-check"><input type="checkbox" [(ngModel)]="sqlOpts.includeDelete" [disabled]="sqlOpts.includeDrop" /> <span>DELETE Data (if no DROP)</span></label>
+                  <label class="opt-check"><input type="checkbox" [(ngModel)]="sqlOpts.includeTransaction" /> <span>BEGIN / COMMIT Wrapper</span></label>
+                </div>
+              </div>
+            }
+
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <label style="font-size:.82rem;font-weight:700;margin:0">Schemas to Export</label>
+                <div style="display:flex;gap:6px">
+                  <button type="button" class="btn btn-outline btn-sm" (click)="selectCoreSchemas()">Core (4)</button>
+                  <button type="button" class="btn btn-outline btn-sm" (click)="selectAllExport()">Whole DB (All)</button>
+                </div>
+              </div>
+              <div class="schema-select-grid">
+                @for (sc of availableSchemas(); track sc) {
+                  <label class="schema-chip" [class.checked]="exportSchemas().includes(sc)">
+                    <input type="checkbox" [checked]="exportSchemas().includes(sc)" (change)="toggleExportSchema(sc)" />
+                    <div>
+                      <strong>{{ sc }}</strong>
+                      <small class="muted">{{ schemaRowCount(sc) }} rows</small>
+                    </div>
+                  </label>
+                }
+              </div>
+            </div>
+
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">
               <button
                 type="button"
                 class="btn btn-primary"
                 (click)="runExport()"
                 [disabled]="exporting() || exportSchemas().length === 0"
               >
-                {{ exporting() ? 'Exporting Backup...' : '⬇️ Download Full Database Backup (.json)' }}
+                {{ exporting() ? 'Generating Backup...' : '⬇️ Download Whole Database (' + activeFormatExt() + ')' }}
               </button>
-              <button type="button" class="btn btn-outline btn-sm" (click)="selectAllExport()">Select All</button>
             </div>
           }
         </section>
@@ -191,7 +237,7 @@ interface BackupSummary {
           <div class="panel-head">
             <div>
               <h3>⬆️ Import / Restore Database</h3>
-              <p class="muted">Upload a backup JSON file, preview tables &amp; row counts, then restore in a single safe transaction.</p>
+              <p class="muted">Upload a <b>.sql (default)</b>, <code>.json</code>, <code>.zip (CSV)</code>, or <code>.xml</code> backup, preview first, then execute in one safe transaction.</p>
             </div>
             <span class="pill" [class.pill-green]="canImport()" [class.pill-red]="!canImport()">
               IMPORT_DATABASE
@@ -206,26 +252,81 @@ interface BackupSummary {
           } @else {
             <div class="upload-box">
               <label for="backupFileInput" style="font-weight:700;display:block;margin-bottom:6px">
-                Select Backup JSON File (<code>aarogyam-db-backup-*.json</code>)
+                Select Backup File (default: <code>.sql</code> — also <code>.json</code>, <code>.zip</code>, <code>.xml</code>)
               </label>
-              <input id="backupFileInput" type="file" accept=".json,application/json" (change)="onFileSelected($event)" />
+              <input id="backupFileInput" type="file" accept=".sql,.json,.zip,.xml,application/sql,text/plain,application/json,application/zip,application/xml" (change)="onFileSelected($event)" />
               @if (previewing()) {
-                <small class="muted" style="display:block;margin-top:6px">Validating backup file...</small>
+                <small class="muted" style="display:block;margin-top:6px">Analyzing and validating backup file...</small>
               }
             </div>
 
             @if (preview(); as p) {
               <div class="preview-box">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-                  <strong>Backup Preview: <code>{{ p.fileName }}</code></strong>
-                  <span class="pill pill-green">Valid Backup v{{ p.version }}</span>
+                  <strong>Preview: <code>{{ p.fileName }}</code></strong>
+                  <span class="pill pill-blue">{{ p.fileFormat || 'BACKUP' }} · {{ formatBytes(p.fileSizeBytes) }}</span>
                 </div>
-                <div class="meta-grid">
-                  <div><small class="muted">Exported At</small><br><b>{{ formatTime(p.exportedAt) || '—' }}</b></div>
-                  <div><small class="muted">Exported By</small><br><b>{{ p.exportedBy || '—' }}</b></div>
-                  <div><small class="muted">Source DB</small><br><b>{{ p.sourceMode || '—' }}</b></div>
-                  <div><small class="muted">Matched</small><br><b>{{ p.matchedTables }} tables · {{ p.totalRows }} rows</b></div>
-                </div>
+
+                @if (p.fileFormat === 'SQL') {
+                  <div class="meta-grid">
+                    <div><small class="muted">Total Statements</small><br><b>{{ p.totalStatements }}</b></div>
+                    <div><small class="muted">Tables Referenced</small><br><b>{{ p.matchedTables }}</b></div>
+                    <div><small class="muted">INSERT Rows</small><br><b>{{ p.totalRows }}</b></div>
+                    <div><small class="muted">Schemas</small><br><b>{{ (p.referencedSchemas || []).join(', ') || '—' }}</b></div>
+                  </div>
+                  @if (objectEntries(p.statementCounts).length > 0) {
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
+                      @for (entry of objectEntries(p.statementCounts); track entry[0]) {
+                        <span class="pill pill-gray">{{ entry[0] }}: {{ entry[1] }}</span>
+                      }
+                    </div>
+                  }
+                  <div class="warn-box" style="margin-top:10px">
+                    <div>ℹ️ Full SQL script runs inside a <b>single PostgreSQL transaction</b>. If any statement fails, ALL DROP/CREATE/DELETE/INSERT changes roll back automatically.</div>
+                  </div>
+                } @else {
+                  <div class="meta-grid">
+                    <div><small class="muted">Exported At</small><br><b>{{ formatTime(p.exportedAt) || '—' }}</b></div>
+                    <div><small class="muted">Exported By</small><br><b>{{ p.exportedBy || '—' }}</b></div>
+                    <div><small class="muted">Source DB</small><br><b>{{ p.sourceMode || '—' }}</b></div>
+                    <div><small class="muted">Matched</small><br><b>{{ p.matchedTables }} tables · {{ p.totalRows }} rows</b></div>
+                  </div>
+
+                  <div style="margin-top:12px">
+                    <label style="font-size:.82rem;font-weight:700;display:block;margin-bottom:6px">Schemas to Restore</label>
+                    <div class="schema-select-grid">
+                      @for (sp of p.schemas; track sp.schema) {
+                        <label class="schema-chip" [class.checked]="importSchemas().includes(sp.schema)">
+                          <input type="checkbox" [checked]="importSchemas().includes(sp.schema)" (change)="toggleImportSchema(sp.schema)" />
+                          <div>
+                            <strong>{{ sp.schema }}</strong>
+                            <small class="muted">{{ sp.rowCount }} rows ({{ sp.tableCount }} tbl)</small>
+                          </div>
+                        </label>
+                      }
+                    </div>
+                  </div>
+
+                  <div style="margin-top:12px">
+                    <label style="font-size:.82rem;font-weight:700;display:block;margin-bottom:6px">Import Mode</label>
+                    <div class="mode-grid">
+                      <label class="mode-card" [class.active]="importMode === 'MERGE'">
+                        <input type="radio" name="importMode" value="MERGE" [(ngModel)]="importMode" />
+                        <div>
+                          <strong>MERGE (Safe Upsert)</strong>
+                          <small class="muted">Keeps existing rows and inserts/updates matching primary keys.</small>
+                        </div>
+                      </label>
+                      <label class="mode-card danger" [class.active]="importMode === 'REPLACE'">
+                        <input type="radio" name="importMode" value="REPLACE" [(ngModel)]="importMode" />
+                        <div>
+                          <strong>REPLACE (Full Restore)</strong>
+                          <small class="muted">Truncates selected tables and restores exact backup data (rolls back on error).</small>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                }
 
                 @if (p.warnings && p.warnings.length > 0) {
                   <div class="warn-box">
@@ -235,51 +336,24 @@ interface BackupSummary {
                   </div>
                 }
 
-                <div style="margin-top:12px">
-                  <label style="font-size:.82rem;font-weight:700;display:block;margin-bottom:6px">Schemas to Restore</label>
-                  <div class="schema-select-grid">
-                    @for (sp of p.schemas; track sp.schema) {
-                      <label class="schema-chip" [class.checked]="importSchemas().includes(sp.schema)">
-                        <input type="checkbox" [checked]="importSchemas().includes(sp.schema)" (change)="toggleImportSchema(sp.schema)" />
-                        <div>
-                          <strong>{{ sp.schema }}</strong>
-                          <small class="muted">{{ sp.rowCount }} rows ({{ sp.tableCount }} tbl)</small>
-                        </div>
-                      </label>
-                    }
-                  </div>
-                </div>
-
-                <div style="margin-top:12px">
-                  <label style="font-size:.82rem;font-weight:700;display:block;margin-bottom:6px">Import Mode</label>
-                  <div class="mode-grid">
-                    <label class="mode-card" [class.active]="importMode === 'MERGE'">
-                      <input type="radio" name="importMode" value="MERGE" [(ngModel)]="importMode" />
-                      <div>
-                        <strong>MERGE (Safe Upsert)</strong>
-                        <small class="muted">Keeps existing rows and inserts/updates matching primary keys.</small>
-                      </div>
-                    </label>
-                    <label class="mode-card danger" [class.active]="importMode === 'REPLACE'">
-                      <input type="radio" name="importMode" value="REPLACE" [(ngModel)]="importMode" />
-                      <div>
-                        <strong>REPLACE (Full Restore)</strong>
-                        <small class="muted">Clears selected tables and restores exact backup data (rolls back on error).</small>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-
                 <div style="display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap">
                   <button
                     type="button"
                     class="btn"
-                    [class.btn-coral]="importMode === 'REPLACE'"
-                    [class.btn-primary]="importMode === 'MERGE'"
+                    [class.btn-coral]="p.fileFormat === 'SQL' || importMode === 'REPLACE'"
+                    [class.btn-primary]="p.fileFormat !== 'SQL' && importMode === 'MERGE'"
                     (click)="runImport()"
-                    [disabled]="importing() || importSchemas().length === 0"
+                    [disabled]="importing() || (p.fileFormat !== 'SQL' && importSchemas().length === 0)"
                   >
-                    {{ importing() ? 'Importing...' : (importMode === 'REPLACE' ? '⚠️ Restore & Replace Selected Schemas' : '⬆️ Merge Backup Into Database') }}
+                    @if (importing()) {
+                      Executing Import...
+                    } @else if (p.fileFormat === 'SQL') {
+                      ⬆️ Execute Full SQL Restore (.sql)
+                    } @else if (importMode === 'REPLACE') {
+                      ⚠️ Restore &amp; Replace Selected Schemas
+                    } @else {
+                      ⬆️ Merge {{ p.fileFormat }} Into Database
+                    }
                   </button>
                   <button type="button" class="btn btn-outline btn-sm" (click)="clearSelection()" [disabled]="importing()">Clear</button>
                 </div>
@@ -292,23 +366,37 @@ interface BackupSummary {
       @if (importResult(); as res) {
         <div class="card table-wrap" style="margin-top:20px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-            <h3 style="color:#166534;margin:0">✅ Last Import Summary ({{ res.mode }})</h3>
+            <h3 style="color:#166534;margin:0">✅ Last Import Summary ({{ res.fileFormat || res.mode }})</h3>
             <small class="muted">{{ res.fileName }} · {{ res.tablesImported }} tables · {{ res.totalRows }} rows · {{ res.durationMs }}ms</small>
           </div>
-          <table class="data-table">
-            <thead>
-              <tr><th>Schema</th><th>Table</th><th>Rows Processed</th></tr>
-            </thead>
-            <tbody>
-              @for (t of res.tables; track t.schema + '.' + t.table) {
-                <tr>
-                  <td><code>{{ t.schema }}</code></td>
-                  <td><strong>{{ t.table }}</strong></td>
-                  <td>{{ t.rows }}</td>
-                </tr>
+          @if (res.fileFormat === 'SQL' && res.statementCounts) {
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+              <span class="pill pill-green">Statements Executed: {{ res.statementsExecuted }}</span>
+              @for (entry of objectEntries(res.statementCounts); track entry[0]) {
+                <span class="pill pill-blue">{{ entry[0] }}: {{ entry[1] }}</span>
               }
-            </tbody>
-          </table>
+            </div>
+          } @else if (res.tables) {
+            <table class="data-table">
+              <thead>
+                <tr><th>Schema</th><th>Table</th><th>Rows Processed</th></tr>
+              </thead>
+              <tbody>
+                @for (t of res.tables; track t.schema + '.' + t.table) {
+                  <tr>
+                    <td><code>{{ t.schema }}</code></td>
+                    <td><strong>{{ t.table }}</strong></td>
+                    <td>{{ t.rows }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+          @if (res.warnings && res.warnings.length > 0) {
+            <div class="warn-box">
+              @for (w of res.warnings; track w) { <div>⚠️ {{ w }}</div> }
+            </div>
+          }
         </div>
       }
 
@@ -332,7 +420,7 @@ interface BackupSummary {
           <thead>
             <tr>
               <th>Time</th>
-              <th>Operation</th>
+              <th>Operation &amp; Format</th>
               <th>File Name &amp; Size</th>
               <th>Schemas</th>
               <th>Tables / Rows</th>
@@ -409,16 +497,28 @@ interface BackupSummary {
     }
   `,
   styles: [`
-    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
     .stat-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
     .stat-card strong { font-size: 1.45rem; color: var(--indigo); line-height: 1.1; }
     .stat-card small { width: fit-content; }
-    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
     .panel { display: flex; flex-direction: column; gap: 14px; }
     .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
     .panel-head h3 { margin: 0 0 4px; font-size: 1.05rem; }
     .panel-head p { margin: 0; font-size: 0.82rem; }
-    .schema-select-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; }
+    .format-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; }
+    .format-pill {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      padding: 8px 6px; border-radius: 8px; border: 1px solid var(--border);
+      background: #F8FAFC; color: #0F172A; cursor: pointer; font-size: 0.78rem;
+    }
+    .format-pill small { color: #64748B; font-size: 0.68rem; }
+    .format-pill.active { border-color: var(--indigo-mid); background: var(--indigo-mid); color: #fff; }
+    .format-pill.active small { color: #E0E7FF; }
+    .sql-opts-box { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #F8FAFC; }
+    .sql-opts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; }
+    .opt-check { display: flex; gap: 6px; align-items: center; margin: 0; font-size: 0.78rem; font-weight: 500; cursor: pointer; }
+    .schema-select-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
     .schema-chip {
       display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--border);
       border-radius: 8px; background: #F8FAFC; cursor: pointer; margin: 0;
@@ -430,7 +530,7 @@ interface BackupSummary {
     .restricted-box p { margin: 4px 0 0; font-size: 0.83rem; }
     .upload-box { padding: 14px; border: 1px dashed var(--indigo-mid); border-radius: 10px; background: #F8FAFC; }
     .preview-box { border: 1px solid var(--border); border-radius: 10px; padding: 14px; background: #fff; }
-    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; font-size: 0.82rem; }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; font-size: 0.82rem; }
     .warn-box {
       margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #FFFBEB;
       border: 1px solid #FCD34D; color: #92400E; font-size: 0.8rem; display: flex; flex-direction: column; gap: 4px;
@@ -448,7 +548,27 @@ interface BackupSummary {
 })
 export class DatabaseBackupComponent implements OnInit, OnDestroy {
   api = inject(AdminApiService);
-  allSchemas = ['cms', 'catalog', 'orders', 'admin'];
+  coreSchemas = ['cms', 'catalog', 'orders', 'admin'];
+
+  exportFormats: { code: ExportFormat; label: string; ext: string; desc: string }[] = [
+    { code: 'SQL', label: 'Full SQL', ext: '.sql', desc: 'Default full PostgreSQL dump: DROP TABLE, CREATE SCHEMA/TABLE, constraints, INSERT rows, FOREIGN KEYs, CREATE INDEX & sequence setval().' },
+    { code: 'SQL_DATA_ONLY', label: 'SQL Data', ext: '.sql', desc: 'Data-only SQL script: DELETE FROM + INSERT INTO + sequence setval() (keeps existing schema & indexes).' },
+    { code: 'JSON', label: 'JSON', ext: '.json', desc: 'Portable JSON snapshot supporting MERGE (upsert) and REPLACE imports across Local & Cloud DBs.' },
+    { code: 'CSV_ZIP', label: 'CSV ZIP', ext: '.zip', desc: 'ZIP archive with one UTF-8 CSV file per table (Excel/Sheets ready) + manifest.json for re-import.' },
+    { code: 'XML', label: 'XML', ext: '.xml', desc: 'Structured XML archive of all tables & rows with Base64 binary values for archival & import.' }
+  ];
+
+  exportFormat = signal<ExportFormat>('SQL');
+  sqlOpts = {
+    includeDrop: true,
+    includeCreate: true,
+    includeDelete: false,
+    includeInsert: true,
+    includeIndexes: true,
+    includeForeignKeys: true,
+    includeSequences: true,
+    includeTransaction: true
+  };
 
   summary = signal<BackupSummary | null>(null);
   loading = signal(false);
@@ -482,14 +602,213 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
-    if (this.restartPollTimer) {
-      clearTimeout(this.restartPollTimer);
-    }
+    if (this.restartPollTimer) clearTimeout(this.restartPollTimer);
+  }
+
+  availableSchemas(): string[] {
+    const fromSummary = this.summary()?.schemas.map(s => s.schema);
+    return fromSummary && fromSummary.length > 0 ? fromSummary : this.coreSchemas;
+  }
+
+  activeFormatExt(): string {
+    return this.exportFormats.find(f => f.code === this.exportFormat())?.ext || '.sql';
+  }
+
+  activeFormatDesc(): string {
+    return this.exportFormats.find(f => f.code === this.exportFormat())?.desc || '';
+  }
+
+  objectEntries(obj: Record<string, any> | null | undefined): [string, any][] {
+    return obj ? Object.entries(obj) : [];
+  }
+
+  canExport(): boolean {
+    const s = this.summary();
+    return s ? s.canExport : this.api.hasAction('EXPORT_DATABASE');
+  }
+
+  canImport(): boolean {
+    const s = this.summary();
+    return s ? s.canImport : this.api.hasAction('IMPORT_DATABASE');
   }
 
   canRestart(): boolean {
     const s = this.summary();
     return s ? s.canRestart : this.api.hasAction('RESTART_BACKEND');
+  }
+
+  loadSummary() {
+    this.loading.set(true);
+    this.api.databaseSummary().subscribe({
+      next: res => {
+        this.summary.set(res);
+        this.loading.set(false);
+      },
+      error: err => {
+        this.loading.set(false);
+        this.errorMsg.set(err?.error?.message || 'Failed to load database summary.');
+      }
+    });
+  }
+
+  loadHistory() {
+    this.api.databaseHistoryPage(this.historyLimit(), this.historyOffset(), this.historyType).subscribe({
+      next: res => {
+        this.history.set(res.items || []);
+        this.historyTotal.set(res.total || 0);
+      },
+      error: () => {}
+    });
+  }
+
+  onHistoryFilterChange() {
+    this.historyOffset.set(0);
+    this.loadHistory();
+  }
+
+  onHistoryPage(e: PageEvent) {
+    this.historyLimit.set(e.limit);
+    this.historyOffset.set(e.offset);
+    this.loadHistory();
+  }
+
+  schemaRowCount(name: string): number {
+    return this.summary()?.schemas.find(s => s.schema === name)?.rowCount ?? 0;
+  }
+
+  toggleExportSchema(sc: string) {
+    const set = new Set(this.exportSchemas());
+    if (set.has(sc)) set.delete(sc); else set.add(sc);
+    this.exportSchemas.set(this.availableSchemas().filter(s => set.has(s)));
+  }
+
+  selectCoreSchemas() {
+    this.exportSchemas.set(this.availableSchemas().filter(s => this.coreSchemas.includes(s)));
+  }
+
+  selectAllExport() {
+    this.exportSchemas.set([...this.availableSchemas()]);
+  }
+
+  runExport() {
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    this.exporting.set(true);
+    const fmt = this.exportFormat();
+    const schemas = this.exportSchemas();
+    const opts = fmt === 'SQL' ? { ...this.sqlOpts } : undefined;
+    this.api.exportDatabase(schemas, fmt, opts).subscribe({
+      next: resp => {
+        this.exporting.set(false);
+        const blob = resp.body;
+        if (!blob) {
+          this.errorMsg.set('Empty backup response received.');
+          return;
+        }
+        const cd = resp.headers.get('Content-Disposition') || '';
+        const match = /filename="?([^";]+)"?/i.exec(cd);
+        const ext = this.activeFormatExt();
+        const filename = match?.[1] || `aarogyam-db-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}${ext}`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        this.successMsg.set(`Backup downloaded (${fmt}): ${filename}`);
+        this.loadHistory();
+      },
+      error: err => {
+        this.exporting.set(false);
+        this.readBlobError(err, 'Database export failed.');
+      }
+    });
+  }
+
+  onFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] || null;
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    this.preview.set(null);
+    this.importResult.set(null);
+    this.selectedFile.set(file);
+    if (!file) return;
+
+    this.previewing.set(true);
+    this.api.previewDatabaseImport(file).subscribe({
+      next: res => {
+        this.previewing.set(false);
+        this.preview.set(res);
+        if (res.fileFormat !== 'SQL') {
+          const available = (res.schemas || []).map((s: any) => s.schema);
+          this.importSchemas.set(available);
+        } else {
+          this.importSchemas.set([]);
+        }
+      },
+      error: err => {
+        this.previewing.set(false);
+        this.selectedFile.set(null);
+        this.errorMsg.set(err?.error?.message || 'Invalid backup file.');
+      }
+    });
+  }
+
+  toggleImportSchema(sc: string) {
+    const set = new Set(this.importSchemas());
+    if (set.has(sc)) set.delete(sc); else set.add(sc);
+    const all = (this.preview()?.schemas || []).map((s: any) => s.schema);
+    this.importSchemas.set(all.filter((s: string) => set.has(s)));
+  }
+
+  clearSelection() {
+    this.selectedFile.set(null);
+    this.preview.set(null);
+    this.importSchemas.set([]);
+    const input = document.getElementById('backupFileInput') as HTMLInputElement | null;
+    if (input) input.value = '';
+  }
+
+  runImport() {
+    const file = this.selectedFile();
+    const p = this.preview();
+    if (!file || !p) return;
+
+    const isSql = p.fileFormat === 'SQL';
+    const schemas = this.importSchemas();
+    if (!isSql && schemas.length === 0) return;
+
+    const msg = isSql
+      ? `FULL SQL RESTORE WARNING:\nThis will execute ${p.totalStatements} SQL statement(s) from "${file.name}" inside a single transaction (rolling back automatically on error).\n\nContinue?`
+      : this.importMode === 'REPLACE'
+        ? `FULL RESTORE WARNING:\nThis will ERASE and REPLACE all data in schemas [${schemas.join(', ')}] using "${file.name}".\n\nContinue?`
+        : `Merge "${file.name}" into schemas [${schemas.join(', ')}]? Existing rows not in the backup will be kept.`;
+    if (!confirm(msg)) return;
+
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    this.importing.set(true);
+    this.api.importDatabase(file, this.importMode, isSql ? undefined : schemas).subscribe({
+      next: res => {
+        this.importing.set(false);
+        this.importResult.set(res);
+        this.successMsg.set(
+          isSql
+            ? `SQL restored: ${res.statementsExecuted} statements across ${res.tablesImported} tables (${res.totalRows} inserts) in ${res.durationMs}ms.`
+            : `Imported ${res.totalRows} rows across ${res.tablesImported} tables (${res.fileFormat}/${res.mode}) in ${res.durationMs}ms.`
+        );
+        this.loadSummary();
+        this.loadHistory();
+      },
+      error: err => {
+        this.importing.set(false);
+        this.errorMsg.set(err?.error?.message || 'Database import failed. No changes were committed.');
+        this.loadHistory();
+      }
+    });
   }
 
   confirmRestartBackend() {
@@ -558,168 +877,6 @@ export class DatabaseBackupComponent implements OnInit, OnDestroy {
     if (h > 0) return `${h}h ${m}m ${rem}s`;
     if (m > 0) return `${m}m ${rem}s`;
     return `${rem}s`;
-  }
-
-  loadHistory() {
-    this.api.databaseHistoryPage(this.historyLimit(), this.historyOffset(), this.historyType).subscribe({
-      next: res => {
-        this.history.set(res.items || []);
-        this.historyTotal.set(res.total || 0);
-      },
-      error: () => {}
-    });
-  }
-
-  onHistoryFilterChange() {
-    this.historyOffset.set(0);
-    this.loadHistory();
-  }
-
-  onHistoryPage(e: PageEvent) {
-    this.historyLimit.set(e.limit);
-    this.historyOffset.set(e.offset);
-    this.loadHistory();
-  }
-
-  canExport(): boolean {
-    const s = this.summary();
-    return s ? s.canExport : this.api.hasAction('EXPORT_DATABASE');
-  }
-
-  canImport(): boolean {
-    const s = this.summary();
-    return s ? s.canImport : this.api.hasAction('IMPORT_DATABASE');
-  }
-
-  loadSummary() {
-    this.loading.set(true);
-    this.api.databaseSummary().subscribe({
-      next: res => {
-        this.summary.set(res);
-        this.loading.set(false);
-      },
-      error: err => {
-        this.loading.set(false);
-        this.errorMsg.set(err?.error?.message || 'Failed to load database summary.');
-      }
-    });
-  }
-
-  schemaRowCount(name: string): number {
-    return this.summary()?.schemas.find(s => s.schema === name)?.rowCount ?? 0;
-  }
-
-  toggleExportSchema(sc: string) {
-    const set = new Set(this.exportSchemas());
-    if (set.has(sc)) set.delete(sc); else set.add(sc);
-    this.exportSchemas.set(this.allSchemas.filter(s => set.has(s)));
-  }
-
-  selectAllExport() {
-    this.exportSchemas.set([...this.allSchemas]);
-  }
-
-  runExport() {
-    this.errorMsg.set('');
-    this.successMsg.set('');
-    this.exporting.set(true);
-    const schemas = this.exportSchemas();
-    this.api.exportDatabase(schemas).subscribe({
-      next: resp => {
-        this.exporting.set(false);
-        const blob = resp.body;
-        if (!blob) {
-          this.errorMsg.set('Empty backup response received.');
-          return;
-        }
-        const cd = resp.headers.get('Content-Disposition') || '';
-        const match = /filename="?([^";]+)"?/i.exec(cd);
-        const filename = match?.[1] || `aarogyam-db-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        this.successMsg.set(`Backup downloaded: ${filename}`);
-        this.loadHistory();
-      },
-      error: err => {
-        this.exporting.set(false);
-        this.readBlobError(err, 'Database export failed.');
-      }
-    });
-  }
-
-  onFileSelected(event: Event) {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0] || null;
-    this.errorMsg.set('');
-    this.successMsg.set('');
-    this.preview.set(null);
-    this.importResult.set(null);
-    this.selectedFile.set(file);
-    if (!file) return;
-
-    this.previewing.set(true);
-    this.api.previewDatabaseImport(file).subscribe({
-      next: res => {
-        this.previewing.set(false);
-        this.preview.set(res);
-        const available = (res.schemas || []).map((s: any) => s.schema);
-        this.importSchemas.set(available);
-      },
-      error: err => {
-        this.previewing.set(false);
-        this.selectedFile.set(null);
-        this.errorMsg.set(err?.error?.message || 'Invalid backup file.');
-      }
-    });
-  }
-
-  toggleImportSchema(sc: string) {
-    const set = new Set(this.importSchemas());
-    if (set.has(sc)) set.delete(sc); else set.add(sc);
-    this.importSchemas.set(this.allSchemas.filter(s => set.has(s)));
-  }
-
-  clearSelection() {
-    this.selectedFile.set(null);
-    this.preview.set(null);
-    this.importSchemas.set([]);
-    const input = document.getElementById('backupFileInput') as HTMLInputElement | null;
-    if (input) input.value = '';
-  }
-
-  runImport() {
-    const file = this.selectedFile();
-    const schemas = this.importSchemas();
-    if (!file || schemas.length === 0) return;
-
-    const msg = this.importMode === 'REPLACE'
-      ? `FULL RESTORE WARNING:\nThis will ERASE and REPLACE all data in schemas [${schemas.join(', ')}] using "${file.name}".\n\nContinue?`
-      : `Merge "${file.name}" into schemas [${schemas.join(', ')}]? Existing rows not in the backup will be kept.`;
-    if (!confirm(msg)) return;
-
-    this.errorMsg.set('');
-    this.successMsg.set('');
-    this.importing.set(true);
-    this.api.importDatabase(file, this.importMode, schemas).subscribe({
-      next: res => {
-        this.importing.set(false);
-        this.importResult.set(res);
-        this.successMsg.set(`Imported ${res.totalRows} rows across ${res.tablesImported} tables (${res.mode}) in ${res.durationMs}ms.`);
-        this.loadSummary();
-        this.loadHistory();
-      },
-      error: err => {
-        this.importing.set(false);
-        this.errorMsg.set(err?.error?.message || 'Database import failed. No changes were committed.');
-        this.loadHistory();
-      }
-    });
   }
 
   formatTime(iso: string): string {
