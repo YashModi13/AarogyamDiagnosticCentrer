@@ -124,7 +124,7 @@ import { ADMIN_CONSTANTS } from '../core/constant';
                 }
               </div>
 
-              <!-- Notification Bell (opens LEFT slide-over drawer) -->
+              <!-- Notification Bell (opens RIGHT slide-over drawer) -->
               <div class="popover-anchor">
                 <button
                   type="button"
@@ -164,7 +164,7 @@ import { ADMIN_CONSTANTS } from '../core/constant';
           </main>
         </div>
 
-        <!-- LEFT-SIDE Real-Time Notification Drawer -->
+        <!-- RIGHT-SIDE Real-Time Notification Drawer -->
         @if (notifDrawerOpen()) {
           <div class="nd-backdrop" (click)="notifDrawerOpen.set(false)"></div>
           <aside class="nd-drawer" (click)="$event.stopPropagation()" role="dialog" aria-label="Notifications">
@@ -326,16 +326,16 @@ import { ADMIN_CONSTANTS } from '../core/constant';
       font-size: 0.66rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
     }
 
-    /* Left-Side Slide-Over Notification Drawer */
+    /* Right-Side Slide-Over Notification Drawer */
     .nd-backdrop {
       position: fixed; inset: 0; z-index: 100; background: rgba(15, 23, 42, 0.42);
       backdrop-filter: blur(2px); animation: ndFade 0.16s ease-out;
     }
     .nd-drawer {
-      position: fixed; top: 0; left: 0; bottom: 0; width: 390px; max-width: calc(100vw - 24px);
-      background: var(--surface); color: var(--text); border-right: 1px solid var(--border);
-      box-shadow: 16px 0 48px rgba(15, 23, 42, 0.24); z-index: 110;
-      display: flex; flex-direction: column; animation: ndSlideLeft 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      position: fixed; top: 0; right: 0; bottom: 0; width: 390px; max-width: calc(100vw - 24px);
+      background: var(--surface); color: var(--text); border-left: 1px solid var(--border);
+      box-shadow: -16px 0 48px rgba(15, 23, 42, 0.24); z-index: 110;
+      display: flex; flex-direction: column; animation: ndSlideRight 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .nd-head {
       padding: 16px 18px; border-bottom: 1px solid var(--border);
@@ -412,7 +412,7 @@ import { ADMIN_CONSTANTS } from '../core/constant';
     .ws-toast-body strong { font-size: 0.82rem; color: var(--text); }
     .ws-toast-body p { margin: 2px 0 0; font-size: 0.75rem; color: var(--muted); line-height: 1.3; }
 
-    @keyframes ndSlideLeft { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+    @keyframes ndSlideRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
     @keyframes ndSlideUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes ndFade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes wsPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }

@@ -45,3 +45,5 @@ databaseChangeLog:
       file: db/changelog/022-themes-profile-notifications-security.sql
   - include:
       file: db/changelog/023-zero-trust-sessions.sql
+  - include:
+      file: db/changelog/024-staff-two-factor-otp.sql

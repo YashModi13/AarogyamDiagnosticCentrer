@@ -31,6 +31,7 @@ public class AppProperties {
     private final Ws ws = new Ws();
     private final Upload upload = new Upload();
     private final Mail mail = new Mail();
+    private final TwoFactor twoFactor = new TwoFactor();
     private final KeepAlive keepAlive = new KeepAlive();
 
     public static class Security {
@@ -93,6 +94,28 @@ public class AppProperties {
         public void setFromName(String v) { this.fromName = v; }
         public String getNotifyStaffCategories() { return notifyStaffCategories; }
         public void setNotifyStaffCategories(String v) { this.notifyStaffCategories = v; }
+    }
+
+    public static class TwoFactor {
+        private boolean enabled = true;
+        private int otpLength = 6;
+        private int otpExpireMinutes = 5;
+        private int maxAttempts = 5;
+        private int maxResends = 3;
+        private int resendCooldownSeconds = 30;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean v) { this.enabled = v; }
+        public int getOtpLength() { return otpLength; }
+        public void setOtpLength(int v) { this.otpLength = v; }
+        public int getOtpExpireMinutes() { return otpExpireMinutes; }
+        public void setOtpExpireMinutes(int v) { this.otpExpireMinutes = v; }
+        public int getMaxAttempts() { return maxAttempts; }
+        public void setMaxAttempts(int v) { this.maxAttempts = v; }
+        public int getMaxResends() { return maxResends; }
+        public void setMaxResends(int v) { this.maxResends = v; }
+        public int getResendCooldownSeconds() { return resendCooldownSeconds; }
+        public void setResendCooldownSeconds(int v) { this.resendCooldownSeconds = v; }
     }
 
     public static class KeepAlive {
@@ -197,5 +220,6 @@ public class AppProperties {
     public Ws getWs() { return ws; }
     public Upload getUpload() { return upload; }
     public Mail getMail() { return mail; }
+    public TwoFactor getTwoFactor() { return twoFactor; }
     public KeepAlive getKeepAlive() { return keepAlive; }
 }

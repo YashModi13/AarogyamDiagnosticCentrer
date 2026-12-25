@@ -58,6 +58,8 @@ export interface AdminUserSession {
   avatarColor?: string;
   preferredTheme?: string;
   lastLoginAt?: string;
+  twoFactorEnabled?: boolean;
+  globalTwoFactorEnabled?: boolean;
   activeTheme?: UiTheme;
   role: StaffRole;
   roleTitle?: string;
@@ -186,16 +188,31 @@ export class AdminApiService {
     return this.http.delete<T>(url, { headers: this.headers() });
   }
 
-  login(username: string, password: string): Observable<AdminUserSession> {
-    return this.http.post<AdminUserSession>(ADMIN_REST_URLS.AUTH_LOGIN, { username, password }).pipe(
+  login(username: string, password: string): Observable<any> {
+    return this.http.post<any>(ADMIN_REST_URLS.AUTH_LOGIN, { username, password }).pipe(
       tap(res => {
-        this.persistSession(res);
-        if (res.activeTheme) this.activeTheme.set(res.activeTheme);
-        this.loadLookups();
-        this.loadThemes();
-        this.refreshStaffNotifications();
+        if (res?.requiresOtp || !res?.token) return;
+        this.applyLoginSession(res);
       })
     );
+  }
+
+  verifyOtp(challengeId: string, otp: string): Observable<AdminUserSession> {
+    return this.http.post<AdminUserSession>(ADMIN_REST_URLS.AUTH_VERIFY_OTP, { challengeId, otp }).pipe(
+      tap(res => this.applyLoginSession(res))
+    );
+  }
+
+  resendOtp(challengeId: string): Observable<any> {
+    return this.http.post<any>(ADMIN_REST_URLS.AUTH_RESEND_OTP, { challengeId });
+  }
+
+  private applyLoginSession(res: AdminUserSession) {
+    this.persistSession(res);
+    if (res.activeTheme) this.activeTheme.set(res.activeTheme);
+    this.loadLookups();
+    this.loadThemes();
+    this.refreshStaffNotifications();
   }
 
   private persistSession(res: AdminUserSession) {
@@ -471,6 +488,9 @@ export class AdminApiService {
   createUser(u: any): Observable<any> { return this.post(ADMIN_REST_URLS.USERS, u); }
   updateUser(id: number, u: any): Observable<any> { return this.put(`${ADMIN_REST_URLS.USERS}/${id}`, u); }
   setUserActive(id: number, active: boolean): Observable<any> { return this.patch(`${ADMIN_REST_URLS.USERS}/${id}/active`, { active }); }
+  setUserTwoFactor(id: number, twoFactorEnabled: boolean): Observable<any> {
+    return this.patch(`${ADMIN_REST_URLS.USERS}/${id}/two-factor`, { twoFactorEnabled });
+  }
   rolePermissions(): Observable<any[]> { return this.get(ADMIN_REST_URLS.ROLE_PERMISSIONS); }
   updateRolePermission(roleCode: string, body: any): Observable<any> {
     return this.put(`${ADMIN_REST_URLS.ROLE_PERMISSIONS}/${roleCode}`, body);

@@ -62,6 +62,49 @@ public class EmailNotificationService {
         sendAsync(to, title, title, message);
     }
 
+    /** Sends a login 2FA OTP email synchronously so delivery failures are reported cleanly to the caller. */
+    public void sendLoginOtpEmail(String toEmail, String fullName, String otp, int expireMinutes) {
+        AppProperties.Mail cfg = props.getMail();
+        if (!cfg.isEnabled()) {
+            throw new IllegalStateException("Email service is disabled (app.mail.enabled=false).");
+        }
+        JavaMailSender sender = mailSenderProvider.getIfAvailable();
+        if (sender == null) {
+            throw new IllegalStateException("Mail sender is not configured on the server.");
+        }
+        String fromAddr = cfg.getFrom() != null ? cfg.getFrom().trim() : "";
+        String fromName = cfg.getFromName() != null ? cfg.getFromName().trim() : "Aarogyam";
+        if (fromAddr.isEmpty()) {
+            throw new IllegalStateException("app.mail.from is not configured.");
+        }
+        try {
+            MimeMessage mime = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(mime, false, StandardCharsets.UTF_8.name());
+            helper.setFrom(new InternetAddress(fromAddr, fromName, StandardCharsets.UTF_8.name()));
+            helper.setTo(toEmail.trim());
+            helper.setSubject(fromName + " — Login Verification OTP");
+            String safeName = escapeHtml(fullName != null && !fullName.isBlank() ? fullName : "Staff Member");
+            String safeBrand = escapeHtml(fromName);
+            String html = "<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:0 auto;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden\">"
+                    + "<div style=\"background:#2B248C;color:#FFFFFF;padding:18px 22px;font-size:17px;font-weight:700\">" + safeBrand + "</div>"
+                    + "<div style=\"padding:24px 22px;color:#0F172A;line-height:1.5\">"
+                    + "<p style=\"margin:0 0 12px;font-size:14px\">Hello <strong>" + safeName + "</strong>,</p>"
+                    + "<p style=\"margin:0 0 16px;font-size:14px;color:#334155\">Use this One-Time Password (OTP) to complete your staff portal sign-in:</p>"
+                    + "<div style=\"text-align:center;margin:18px 0;padding:14px;background:#EEF2FF;border:1px dashed #4E47B5;border-radius:10px\">"
+                    + "<span style=\"font-size:30px;font-weight:800;letter-spacing:8px;color:#2B248C\">" + escapeHtml(otp) + "</span>"
+                    + "</div>"
+                    + "<p style=\"margin:0 0 8px;font-size:13px;color:#475569\">This OTP expires in <strong>" + expireMinutes + " minutes</strong>. Do not share it with anyone.</p>"
+                    + "<p style=\"margin:0;font-size:12px;color:#94A3B8\">If you did not request this sign-in, please change your password immediately.</p>"
+                    + "</div></div>";
+            helper.setText(html, true);
+            sender.send(mime);
+            log.info("2FA login OTP email sent to {}", toEmail);
+        } catch (Exception ex) {
+            log.error("Failed to send 2FA OTP email to {}: {}", toEmail, ex.getMessage());
+            throw new IllegalStateException("Could not send OTP email. Verify Gmail SMTP / App Password settings.");
+        }
+    }
+
     public void sendAsync(String to, String subject, String heading, String bodyText) {
         AppProperties.Mail cfg = props.getMail();
         if (!cfg.isEnabled()) return;

@@ -111,12 +111,13 @@ PostgreSQL is organized into **4 application schemas** (`cms`, `catalog`, `order
 | `021-performance-indexes.sql` | Adds **49 targeted PostgreSQL indexes** (composite, functional `UPPER`/`LOWER`, partial) across all 4 schemas |
 | `022-themes-profile-notifications-security.sql` | Creates `admin.ui_theme` (6 seeded themes incl. Dark Obsidian), adds profile & lockout columns on `admin_user`, creates `admin.staff_notification` + welcome seeds |
 | `023-zero-trust-sessions.sql` | Creates `admin.user_session` for DB-backed session tracking, UA/IP binding, and instant revocation |
+| `024-staff-two-factor-otp.sql` | Adds `two_factor_enabled` flag on `admin.admin_user` and creates `admin.login_otp_challenge` table for DB-backed Email OTP 2FA |
 
 ### JPA Entities (29)
 - **`cms`:** `AdvantageItem`, `CollectionSlot`, `FaqItem`, `HeroOfferSlide`, `HomeSection`, `LookupOption`, `NavLink`, `PartnerModel`, `PincodeZone`, `ServiceableCity`, `SiteSetting`, `TrustMetric`, `WorkflowStep`
 - **`catalog`:** `CatalogCategory`, `HealthPackage`, `LabTest`, `PromoOffer`
 - **`orders`:** `Booking`, `CustomerNotification`, `Inquiry`, `PrescriptionRequest`
-- **`admin`:** `ActivityLog`, `AdminUser`, `DbBackupHistory`, `MessagingConfig`, `RolePermission`, `StaffNotification`, `UiTheme`, `UserSession`
+- **`admin`:** `ActivityLog`, `AdminUser`, `DbBackupHistory`, `LoginOtpChallenge`, `MessagingConfig`, `RolePermission`, `StaffNotification`, `UiTheme`, `UserSession`
 
 ---
 
@@ -138,6 +139,7 @@ All runtime settings use `${ENV_VAR:default}` placeholders bound in [AppProperti
 | `app.ws.staff-notifications-path` | WebSocket path (`/ws/staff-notifications`) |
 | `app.upload.max-rx-bytes` | Max prescription upload size (`10MB`) |
 | `spring.mail.*` / `app.mail.*` | Gmail SMTP settings (`smtp.gmail.com:587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `enabled`, `from`, `from-name`, `notify-staff-categories`) used by `EmailNotificationService` |
+| `app.two-factor.*` | Email OTP 2FA (`enabled`, `otp-length: 6`, `otp-expire-minutes: 5`, `max-attempts: 5`, `max-resends: 3`, `resend-cooldown-seconds: 30`) |
 | `app.keep-alive.*` | Self keep-alive scheduler (`enabled`, `only-when-dns`, `interval-ms: 600000`, `initial-delay-ms: 60000`, `timeout-ms`, `url`) |
 
 ---
@@ -187,7 +189,7 @@ All runtime settings use `${ENV_VAR:default}` placeholders bound in [AppProperti
 ### Protected Staff / Admin APIs (`/api/admin/**` + WebSocket)
 | Area | Endpoints |
 |---|---|
-| **Auth** | `POST /api/admin/auth/login`, `GET /api/admin/auth/me`, `POST /api/admin/auth/logout`, `POST /api/admin/auth/change-password` |
+| **Auth** | `POST /api/admin/auth/login` (returns JWT or `requiresOtp` challenge), `POST /api/admin/auth/verify-otp`, `POST /api/admin/auth/resend-otp`, `GET /api/admin/auth/me`, `POST /api/admin/auth/logout`, `POST /api/admin/auth/change-password` |
 | **Self-Service Profile & Themes** | `GET /api/admin/themes`, `GET/PUT /api/admin/profile`, `PUT /api/admin/profile/theme`, `GET /api/admin/profile/activity` |
 | **Staff Notifications** | `GET /api/admin/staff-notifications`, `PATCH .../staff-notifications/{id}/read`, `POST .../staff-notifications/read-all`, `DELETE .../staff-notifications/{id}`, **`WS /ws/staff-notifications?token=...`** |
 | **Dashboard & Lookups** | `GET /api/admin/overview`, `GET /api/admin/lookups`, `GET /api/admin/staff-options` |
@@ -196,7 +198,7 @@ All runtime settings use `${ENV_VAR:default}` placeholders bound in [AppProperti
 | **Messages & Gateway** | `GET /api/admin/notifications`, `POST .../{id}/channel-sent`, `POST .../{id}/auto-retry`, `GET/PUT /api/admin/messaging-config`, `POST .../test` |
 | **Catalog CRUD** | `/api/admin/packages`, `/api/admin/tests`, `/api/admin/categories`, `/api/admin/offers` (`GET/POST/PUT/DELETE`) |
 | **CMS CRUD** | `/api/admin/cms/{settings,nav-links,home-sections,hero-slides,metrics,workflow-steps,advantages,faqs,partner-models,cities,slots}` (+ `home-sections/reorder`, `hero-slides/{id}/image`) |
-| **Users, Roles & Audit** | `GET/POST /api/admin/users`, `PUT /api/admin/users/{id}`, `PATCH /api/admin/users/{id}/active`, `GET /api/admin/role-permissions`, `PUT .../role-permissions/{roleCode}`, `GET /api/admin/activity-logs` |
+| **Users, Roles & Audit** | `GET/POST /api/admin/users`, `PUT /api/admin/users/{id}` (compulsory validated email & 10-digit mobile), `PATCH /api/admin/users/{id}/active`, `PATCH /api/admin/users/{id}/two-factor`, `GET /api/admin/role-permissions`, `PUT .../role-permissions/{roleCode}`, `GET /api/admin/activity-logs` |
 | **Database Export / Import / Restart** | `GET /api/admin/database/summary`, `GET /api/admin/database/history`, `GET /api/admin/database/export` (`SQL` default, `SQL_DATA_ONLY`, `JSON`, `CSV_ZIP`, `XML`), `POST /api/admin/database/preview`, `POST /api/admin/database/import`, `POST /api/admin/database/restart` |
 
 ---
@@ -226,7 +228,7 @@ Roles stored in `admin.role_permission`: **`SUPER_ADMIN`**, **`ADMIN`**, **`PHLE
 - **Staff Shell Highlights** ([staff-shell.component.ts](frontend/src/app/staff/staff-shell.component.ts)):
   - Live DB-driven CSS variable theming per user (6 themes including Dark Obsidian).
   - Topbar theme picker popover saved immediately to `admin.admin_user.preferred_theme`.
-  - Real-time WebSocket **🔔 Notification Bell** opening a **left-side slide-over drawer** (`LIVE`/`SYNC` pill, `All`/`Unread` tabs, severity bars, relative time, mark-read/all-read/dismiss) plus floating live toast popups.
+  - Real-time WebSocket **🔔 Notification Bell** opening a **right-side slide-over drawer** (`LIVE`/`SYNC` pill, `All`/`Unread` tabs, severity bars, relative time, mark-read/all-read/dismiss) plus floating live toast popups.
 
 ---
 

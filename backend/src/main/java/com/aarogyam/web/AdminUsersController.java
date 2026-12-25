@@ -28,21 +28,29 @@ public class AdminUsersController {
     private static final Set<String> VALID_ROLES = Set.of(
             "SUPER_ADMIN", "ADMIN", "PHLEBOTOMIST", "LAB_TECHNICIAN", "PATHOLOGIST");
 
+    private static final java.util.regex.Pattern EMAIL_RE =
+            java.util.regex.Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+    private static final java.util.regex.Pattern MOBILE_10_RE =
+            java.util.regex.Pattern.compile("^[6-9]\\d{9}$");
+
     public record CreateUserBody(
             @NotBlank String username,
             @NotBlank String fullName,
-            String phone,
+            @NotBlank String phone,
             @NotBlank String role,
-            @NotBlank String password) {}
+            @NotBlank String password,
+            Boolean twoFactorEnabled) {}
 
     public record UpdateUserBody(
-            String username,
+            @NotBlank String username,
             @NotBlank String fullName,
-            String phone,
+            @NotBlank String phone,
             @NotBlank String role,
-            String newPassword) {}
+            String newPassword,
+            Boolean twoFactorEnabled) {}
 
     public record ActiveBody(boolean active) {}
+    public record TwoFactorBody(boolean twoFactorEnabled) {}
 
     private final AdminUserRepository users;
     private final ActivityLogRepository logs;
@@ -107,24 +115,32 @@ public class AdminUsersController {
             return ResponseEntity.badRequest().body(Map.of("message", "Invalid role: " + role));
         }
         String uname = AdminAuthController.cleanText(body.username()).toLowerCase();
+        String cleanPhone = normalizeMobile10(body.phone());
         String rawPass = AdminAuthController.cleanText(body.password());
-        if (uname.isEmpty() || rawPass.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username and password cannot be blank."));
+        if (!EMAIL_RE.matcher(uname).matches()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Enter a valid Email ID (e.g. name@domain.com)."));
+        }
+        if (!MOBILE_10_RE.matcher(cleanPhone).matches()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Enter a valid 10-digit mobile number starting with 6-9."));
+        }
+        if (rawPass.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Password cannot be blank."));
         }
         String strengthErr = PasswordSecurityUtil.validateStrength(rawPass);
         if (strengthErr != null) {
             return ResponseEntity.badRequest().body(Map.of("message", strengthErr));
         }
         if (users.existsByUsernameIgnoreCase(uname)) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Username already exists."));
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Email ID already exists."));
         }
         var actor = (AdminSessionService.AdminSession) req.getAttribute("adminSession");
 
         AdminUser u = new AdminUser();
         u.setUsername(uname);
         u.setFullName(AdminAuthController.cleanText(body.fullName()));
-        u.setPhone(body.phone() != null ? AdminAuthController.cleanText(body.phone()) : null);
+        u.setPhone(cleanPhone);
         u.setRole(role);
+        u.setTwoFactorEnabled(body.twoFactorEnabled() == null || body.twoFactorEnabled());
         u.setPasswordHash(PasswordSecurityUtil.hashPassword(rawPass));
         u.setActive(true);
         u.setCreatedBy(actor != null ? actor.username() : "SUPER_ADMIN");
@@ -146,16 +162,21 @@ public class AdminUsersController {
 
         AdminUser u = opt.get();
         boolean credsChanged = false;
-        if (body.username() != null && !body.username().isBlank()) {
-            String uname = AdminAuthController.cleanText(body.username()).toLowerCase();
-            if (!uname.equalsIgnoreCase(u.getUsername())) {
-                if (users.existsByUsernameIgnoreCase(uname)) {
-                    return ResponseEntity.status(HttpStatus.CONFLICT)
-                            .body(Map.of("message", "Username / Email already exists."));
-                }
-                u.setUsername(uname);
-                credsChanged = true;
+        String uname = AdminAuthController.cleanText(body.username()).toLowerCase();
+        String cleanPhone = normalizeMobile10(body.phone());
+        if (!EMAIL_RE.matcher(uname).matches()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Enter a valid Email ID (e.g. name@domain.com)."));
+        }
+        if (!MOBILE_10_RE.matcher(cleanPhone).matches()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Enter a valid 10-digit mobile number starting with 6-9."));
+        }
+        if (!uname.equalsIgnoreCase(u.getUsername())) {
+            if (users.existsByUsernameIgnoreCase(uname)) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(Map.of("message", "Email ID already exists."));
             }
+            u.setUsername(uname);
+            credsChanged = true;
         }
         if ("SUPER_ADMIN".equalsIgnoreCase(u.getRole()) && !"SUPER_ADMIN".equalsIgnoreCase(role) && u.isActive()) {
             long activeSupers = users.findByActiveTrueOrderByRoleAscFullNameAsc().stream()
@@ -166,8 +187,11 @@ public class AdminUsersController {
             }
         }
         u.setFullName(AdminAuthController.cleanText(body.fullName()));
-        u.setPhone(body.phone() != null ? AdminAuthController.cleanText(body.phone()) : null);
+        u.setPhone(cleanPhone);
         u.setRole(role);
+        if (body.twoFactorEnabled() != null) {
+            u.setTwoFactorEnabled(body.twoFactorEnabled());
+        }
         String cleanNewPass = AdminAuthController.cleanText(body.newPassword());
         if (!cleanNewPass.isEmpty()) {
             String strengthErr = PasswordSecurityUtil.validateStrength(cleanNewPass);
@@ -220,6 +244,27 @@ public class AdminUsersController {
         audit.log(req, body.active() ? "ACTIVATE_USER" : "DEACTIVATE_USER", "STAFF_USER", saved.getId(),
                 (body.active() ? "Activated " : "Deactivated (inactive) ") + saved.getFullName() + " (" + saved.getRole() + ")");
         return ResponseEntity.ok(saved);
+    }
+
+    @PatchMapping("/users/{id}/two-factor")
+    public ResponseEntity<?> setUserTwoFactor(@PathVariable Long id, @RequestBody TwoFactorBody body, HttpServletRequest req) {
+        var opt = users.findById(id);
+        if (opt.isEmpty()) return ResponseEntity.notFound().build();
+        AdminUser u = opt.get();
+        u.setTwoFactorEnabled(body.twoFactorEnabled());
+        u.setUpdatedAt(LocalDateTime.now());
+        AdminUser saved = users.save(u);
+        audit.log(req, "UPDATE_USER_2FA", "STAFF_USER", saved.getId(),
+                "Set 2FA (Email OTP) " + (body.twoFactorEnabled() ? "ENABLED" : "DISABLED") + " for " + saved.getUsername());
+        return ResponseEntity.ok(saved);
+    }
+
+    private static String normalizeMobile10(String raw) {
+        if (raw == null) return "";
+        String digits = raw.replaceAll("\\D", "");
+        if (digits.length() == 12 && digits.startsWith("91")) digits = digits.substring(2);
+        if (digits.length() == 11 && digits.startsWith("0")) digits = digits.substring(1);
+        return digits;
     }
 
     @GetMapping("/activity-logs")

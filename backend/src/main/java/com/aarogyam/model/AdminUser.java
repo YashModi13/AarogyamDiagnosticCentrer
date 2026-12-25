@@ -27,6 +27,7 @@ public class AdminUser {
     @Column(name = "failed_login_attempts", nullable = false) private int failedLoginAttempts = 0;
     @JsonIgnore
     @Column(name = "locked_until") private LocalDateTime lockedUntil;
+    @Column(name = "two_factor_enabled", nullable = false) private boolean twoFactorEnabled = true;
     @Column(name = "created_by") private String createdBy;
     @Column(name = "created_at") private LocalDateTime createdAt = LocalDateTime.now();
     @Column(name = "updated_at") private LocalDateTime updatedAt;
@@ -61,6 +62,8 @@ public class AdminUser {
     public void setFailedLoginAttempts(int v) { this.failedLoginAttempts = v; }
     public LocalDateTime getLockedUntil() { return lockedUntil; }
     public void setLockedUntil(LocalDateTime v) { this.lockedUntil = v; }
+    public boolean isTwoFactorEnabled() { return twoFactorEnabled; }
+    public void setTwoFactorEnabled(boolean v) { this.twoFactorEnabled = v; }
     public String getCreatedBy() { return createdBy; }
     public void setCreatedBy(String v) { this.createdBy = v; }
     public LocalDateTime getCreatedAt() { return createdAt; }

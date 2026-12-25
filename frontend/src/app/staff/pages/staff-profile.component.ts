@@ -251,6 +251,12 @@ type ProfileTab = 'profile' | 'theme' | 'notifications' | 'security' | 'activity
           <p class="muted" style="margin:0 0 14px;font-size:.83rem">Your live server-verified role &amp; session protection status</p>
           <div style="display:flex;flex-direction:column;gap:10px;font-size:.85rem">
             <div><span class="muted">Role:</span> <b>{{ profile()?.role }}</b> ({{ profile()?.roleTitle }})</div>
+            <div>
+              <span class="muted">2FA (Email OTP):</span>
+              <span class="pill" [class.pill-green]="profile()?.twoFactorEnabled && profile()?.globalTwoFactorEnabled" [class.pill-gray]="!(profile()?.twoFactorEnabled && profile()?.globalTwoFactorEnabled)" style="margin-left:6px">
+                {{ (profile()?.twoFactorEnabled && profile()?.globalTwoFactorEnabled) ? 'ENABLED' : 'DISABLED' }}
+              </span>
+            </div>
             <div><span class="muted">Last Login:</span> <b>{{ formatTime(profile()?.lastLoginAt || '') || '—' }}</b></div>
             <div><span class="muted">Session Expires:</span> <b>{{ formatTime(api.session()?.expiresAt || '') || '—' }}</b></div>
             <div>

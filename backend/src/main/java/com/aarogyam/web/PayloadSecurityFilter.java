@@ -42,7 +42,7 @@ public class PayloadSecurityFilter extends OncePerRequestFilter {
     private static final Set<String> FORBIDDEN_PROFILE_KEYS = Set.of(
             "role", "userid", "id", "active", "isactive", "passwordhash", "tokenversion",
             "username", "failedloginattempts", "lockeduntil", "allowedpages", "allowedactions",
-            "createdby", "createdat", "lastloginat");
+            "createdby", "createdat", "lastloginat", "twofactorenabled", "globaltwofactorenabled");
     private static final Set<String> FORBIDDEN_NOTIF_KEYS = Set.of("recipientuserid", "userid", "id");
 
     private static final List<Pattern> QUERY_SQLI_PATTERNS = List.of(

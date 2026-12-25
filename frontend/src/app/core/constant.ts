@@ -103,7 +103,12 @@ export const ADMIN_CONSTANTS = {
     STAFF_NOTIFICATIONS: '/ws/staff-notifications'
   },
   LIMITS: {
-    MAX_RECENT_NOTIFICATIONS: 30
+    MAX_RECENT_NOTIFICATIONS: 30,
+    OTP_LENGTH: 6
+  },
+  REGEX: {
+    EMAIL: /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/,
+    MOBILE_10: /^[6-9]\d{9}$/
   },
   CATEGORY_ICONS: {
     BOOKING: '📅',
@@ -252,6 +257,19 @@ export const ADMIN_CONSTANTS = {
     PW_MISMATCH: 'New password and confirmation do not match.',
     PW_UPDATED: 'Password changed! All other devices have been logged out.',
     PW_UPDATE_ERROR: 'Could not change password.',
-    NOTIFICATIONS_EMPTY: "You're all caught up! No notifications yet."
+    NOTIFICATIONS_EMPTY: "You're all caught up! No notifications yet.",
+    USER_NAME_REQUIRED: 'Full name is required.',
+    USER_EMAIL_REQUIRED: 'Email ID is compulsory.',
+    USER_EMAIL_INVALID: 'Enter a valid Email ID (e.g. name@domain.com).',
+    USER_PHONE_REQUIRED: 'Mobile number is compulsory.',
+    USER_PHONE_INVALID: 'Enter a valid 10-digit mobile number starting with 6–9.',
+    USER_PASSWORD_REQUIRED: 'Password is required for new staff users.',
+    USER_SAVE_ERROR: 'Could not save user.',
+    LOGIN_FIELDS_REQUIRED: 'Please enter both Email ID and password.',
+    LOGIN_OTP_REQUIRED: 'Enter the 6-digit OTP sent to your email.',
+    LOGIN_OTP_INVALID: 'Invalid or expired OTP.',
+    LOGIN_OTP_RESEND_ERROR: 'Could not resend OTP.',
+    LOGIN_SERVER_UNREACHABLE: 'Unable to reach server (starting up or network issue). Wait 5 seconds and tap Sign In again.',
+    LOGIN_INVALID_CREDS: 'Invalid credentials or inactive account.'
   }
 } as const;

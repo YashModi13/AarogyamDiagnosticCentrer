@@ -264,6 +264,8 @@ public class StaffProfileController {
         map.put("createdAt", u.getCreatedAt() != null ? u.getCreatedAt().toString() : null);
         map.put("updatedAt", u.getUpdatedAt() != null ? u.getUpdatedAt().toString() : null);
         map.put("lastLoginAt", u.getLastLoginAt() != null ? u.getLastLoginAt().toString() : null);
+        map.put("twoFactorEnabled", u.isTwoFactorEnabled());
+        map.put("globalTwoFactorEnabled", props.getTwoFactor().isEnabled());
 
         themes.findByThemeCodeAndActiveTrue(themeCode)
                 .or(() -> themes.findByThemeCodeAndActiveTrue(defaultTheme))

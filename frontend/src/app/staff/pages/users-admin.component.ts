@@ -66,6 +66,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
               <th>Username / Email</th>
               <th>Phone</th>
               <th>Role</th>
+              <th>2FA (OTP)</th>
               <th>Status</th>
               <th>Created By</th>
               <th>Actions</th>
@@ -79,6 +80,19 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                 <td><code>{{ u.username }}</code></td>
                 <td>{{ u.phone || '—' }}</td>
                 <td><span class="pill" [class]="roleBadge(u.role)">{{ u.role }}</span></td>
+                <td>
+                  <button
+                    type="button"
+                    class="pill"
+                    [class.pill-green]="u.twoFactorEnabled"
+                    [class.pill-gray]="!u.twoFactorEnabled"
+                    style="border:0;cursor:pointer"
+                    (click)="toggleTwoFactor(u)"
+                    title="Click to toggle Email OTP Two-Factor Auth for this user"
+                  >
+                    {{ u.twoFactorEnabled ? '🔒 ON' : 'OFF' }}
+                  </button>
+                </td>
                 <td>
                   <span class="pill" [class.pill-green]="u.active" [class.pill-red]="!u.active">
                     {{ u.active ? 'Active' : 'Inactive' }}
@@ -238,12 +252,18 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                 </select>
               </div>
               <div>
-                <label>Username / Email *</label>
-                <input [(ngModel)]="editing()!.username" placeholder="staff@aarogyamdiagnostics.in" />
+                <label>Email ID * (used for login &amp; OTP)</label>
+                <input type="email" [(ngModel)]="editing()!.username" placeholder="staff@aarogyamdiagnostics.in" required />
               </div>
               <div>
-                <label>Phone (WhatsApp)</label>
-                <input [(ngModel)]="editing()!.phone" placeholder="+91 98..." />
+                <label>Mobile Number (WhatsApp) *</label>
+                <input type="tel" [(ngModel)]="editing()!.phone" maxlength="14" placeholder="10-digit mobile (e.g. 9825011223)" required />
+              </div>
+              <div class="full-col">
+                <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#F8FAFC">
+                  <input type="checkbox" [(ngModel)]="editing()!.twoFactorEnabled" />
+                  <span><b>Require Two-Factor Authentication (Gmail OTP)</b> on sign-in for this user</span>
+                </label>
               </div>
               <div class="full-col">
                 <label>{{ editing()!.id ? 'Reset Password (leave blank to keep current)' : 'Password *' }}</label>
@@ -345,45 +365,83 @@ export class UsersAdminComponent implements OnInit {
   openNew() {
     this.formError.set('');
     this.showPassword.set(false);
-    this.editing.set({ username: '', fullName: '', phone: '', role: 'PHLEBOTOMIST', password: '' });
+    this.editing.set({ username: '', fullName: '', phone: '', role: 'PHLEBOTOMIST', password: '', twoFactorEnabled: true });
   }
 
   openEdit(u: any) {
     this.formError.set('');
     this.showPassword.set(false);
-    this.editing.set({ id: u.id, originalUsername: u.username, username: u.username, fullName: u.fullName, phone: u.phone || '', role: u.role, password: '' });
+    this.editing.set({
+      id: u.id,
+      originalUsername: u.username,
+      username: u.username,
+      fullName: u.fullName,
+      phone: u.phone || '',
+      role: u.role,
+      password: '',
+      twoFactorEnabled: u.twoFactorEnabled !== false
+    });
+  }
+
+  private normalizeMobile10(raw: string): string {
+    let digits = String(raw || '').replace(/\D/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) digits = digits.substring(2);
+    if (digits.length === 11 && digits.startsWith('0')) digits = digits.substring(1);
+    return digits;
   }
 
   save() {
     const e = this.editing();
-    if (!e.fullName?.trim() || !e.username?.trim()) {
-      this.formError.set('Full name and Username / Email are required.');
+    const msgs = ADMIN_CONSTANTS.MESSAGES;
+    const fullName = String(e.fullName || '').trim();
+    const newUsername = String(e.username || '').trim().toLowerCase();
+    const cleanPhone = this.normalizeMobile10(e.phone);
+    const enteredPassword = String(e.password || '').trim();
+
+    if (!fullName) {
+      this.formError.set(msgs.USER_NAME_REQUIRED);
       return;
     }
-    if (!e.id && !e.password?.trim()) {
-      this.formError.set('Password is required for new staff users.');
+    if (!newUsername) {
+      this.formError.set(msgs.USER_EMAIL_REQUIRED);
       return;
     }
-    const newUsername = e.username.trim().toLowerCase();
-    const enteredPassword = (e.password || '').trim();
+    if (!ADMIN_CONSTANTS.REGEX.EMAIL.test(newUsername)) {
+      this.formError.set(msgs.USER_EMAIL_INVALID);
+      return;
+    }
+    if (!cleanPhone) {
+      this.formError.set(msgs.USER_PHONE_REQUIRED);
+      return;
+    }
+    if (!ADMIN_CONSTANTS.REGEX.MOBILE_10.test(cleanPhone)) {
+      this.formError.set(msgs.USER_PHONE_INVALID);
+      return;
+    }
+    if (!e.id && !enteredPassword) {
+      this.formError.set(msgs.USER_PASSWORD_REQUIRED);
+      return;
+    }
     const selfCredsChanged = !!e.id &&
       e.id === this.api.session()?.userId &&
       (enteredPassword.length > 0 || newUsername !== String(e.originalUsername || '').trim().toLowerCase());
 
     const obs = e.id
       ? this.api.updateUser(e.id, {
-          username: e.username.trim(),
-          fullName: e.fullName.trim(),
-          phone: e.phone,
+          username: newUsername,
+          fullName,
+          phone: cleanPhone,
           role: e.role,
-          newPassword: enteredPassword
+          newPassword: enteredPassword,
+          twoFactorEnabled: !!e.twoFactorEnabled
         })
       : this.api.createUser({
-          username: e.username.trim(),
-          fullName: e.fullName.trim(),
-          phone: e.phone,
+          username: newUsername,
+          fullName,
+          phone: cleanPhone,
           role: e.role,
-          password: enteredPassword
+          password: enteredPassword,
+          twoFactorEnabled: !!e.twoFactorEnabled
         });
 
     obs.subscribe({
@@ -466,6 +524,14 @@ export class UsersAdminComponent implements OnInit {
     this.api.setUserActive(u.id, target).subscribe({
       next: () => this.load(),
       error: err => alert(err?.error?.message || 'Unable to change user status.')
+    });
+  }
+
+  toggleTwoFactor(u: any) {
+    const nextVal = !u.twoFactorEnabled;
+    this.api.setUserTwoFactor(u.id, nextVal).subscribe({
+      next: () => this.load(),
+      error: err => alert(err?.error?.message || 'Unable to update 2FA setting.')
     });
   }
 

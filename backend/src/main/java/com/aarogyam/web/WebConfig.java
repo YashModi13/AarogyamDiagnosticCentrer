@@ -49,7 +49,10 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new ApiSecurityInterceptor(props, sessions, rolePermissions, audit))
                 .addPathPatterns("/api/admin/**")
-                .excludePathPatterns("/api/admin/auth/login");
+                .excludePathPatterns(
+                        "/api/admin/auth/login",
+                        "/api/admin/auth/verify-otp",
+                        "/api/admin/auth/resend-otp");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

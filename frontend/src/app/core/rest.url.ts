@@ -23,6 +23,8 @@ export const REST_URLS = {
 
 export const ADMIN_REST_URLS = {
   AUTH_LOGIN: resolveApiUrl('/api/admin/auth/login'),
+  AUTH_VERIFY_OTP: resolveApiUrl('/api/admin/auth/verify-otp'),
+  AUTH_RESEND_OTP: resolveApiUrl('/api/admin/auth/resend-otp'),
   AUTH_ME: resolveApiUrl('/api/admin/auth/me'),
   AUTH_LOGOUT: resolveApiUrl('/api/admin/auth/logout'),
   AUTH_CHANGE_PASSWORD: resolveApiUrl('/api/admin/auth/change-password'),
