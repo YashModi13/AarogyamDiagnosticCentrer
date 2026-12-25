@@ -10,7 +10,7 @@
 | Layer | Technology |
 |---|---|
 | **Frontend** | Angular 19 (standalone components, signals, lazy routes, Vite/esbuild) |
-| **Backend** | Java 21, Spring Boot 3.4.1 (Web, Data JPA, Validation, WebSocket, Scheduling) |
+| **Backend** | Java 21, Spring Boot 3.4.1 (Web, Data JPA, Validation, WebSocket, Mail, Scheduling) |
 | **Database** | PostgreSQL (Local PG 17 / Neon Cloud PG 18) with Liquibase migrations |
 | **Realtime** | Native authenticated WebSocket (`/ws/staff-notifications`) |
 | **Hosting** | Frontend on Vercel · Backend on Render (Docker) · DB on Neon |
@@ -137,6 +137,7 @@ All runtime settings use `${ENV_VAR:default}` placeholders bound in [AppProperti
 | `app.defaults.*` | Default `theme-code` (`midnight-indigo`) and `avatar-color` (`#4E47B5`) |
 | `app.ws.staff-notifications-path` | WebSocket path (`/ws/staff-notifications`) |
 | `app.upload.max-rx-bytes` | Max prescription upload size (`10MB`) |
+| `spring.mail.*` / `app.mail.*` | Gmail SMTP settings (`smtp.gmail.com:587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `enabled`, `from`, `from-name`, `notify-staff-categories`) used by `EmailNotificationService` |
 | `app.keep-alive.*` | Self keep-alive scheduler (`enabled`, `only-when-dns`, `interval-ms: 600000`, `initial-delay-ms: 60000`, `timeout-ms`, `url`) |
 
 ---

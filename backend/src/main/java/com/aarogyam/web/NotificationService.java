@@ -20,18 +20,21 @@ public class NotificationService {
     private final SiteSettingRepository settings;
     private final BookingRepository bookings;
     private final BusinessAutoSenderService autoSender;
+    private final EmailNotificationService emailService;
 
     public NotificationService(
             CustomerNotificationRepository notifications,
             LookupOptionRepository lookups,
             SiteSettingRepository settings,
             BookingRepository bookings,
-            BusinessAutoSenderService autoSender) {
+            BusinessAutoSenderService autoSender,
+            EmailNotificationService emailService) {
         this.notifications = notifications;
         this.lookups = lookups;
         this.settings = settings;
         this.bookings = bookings;
         this.autoSender = autoSender;
+        this.emailService = emailService;
     }
 
     public CustomerNotification notifyBookingStatus(Booking booking) {
@@ -66,6 +69,7 @@ public class NotificationService {
         n.setRead(false);
         CustomerNotification saved = notifications.save(n);
         autoSender.autoDispatch(booking, saved);
+        emailService.sendBookingStatusEmail(booking, saved);
         return saved;
     }
 

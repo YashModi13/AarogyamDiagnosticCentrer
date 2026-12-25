@@ -30,6 +30,7 @@ public class AppProperties {
     private final Defaults defaults = new Defaults();
     private final Ws ws = new Ws();
     private final Upload upload = new Upload();
+    private final Mail mail = new Mail();
     private final KeepAlive keepAlive = new KeepAlive();
 
     public static class Security {
@@ -76,6 +77,22 @@ public class AppProperties {
 
         public long getMaxRxBytes() { return maxRxBytes; }
         public void setMaxRxBytes(long v) { this.maxRxBytes = v; }
+    }
+
+    public static class Mail {
+        private boolean enabled = true;
+        private String from = "";
+        private String fromName = "";
+        private String notifyStaffCategories = "";
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean v) { this.enabled = v; }
+        public String getFrom() { return from; }
+        public void setFrom(String v) { this.from = v; }
+        public String getFromName() { return fromName; }
+        public void setFromName(String v) { this.fromName = v; }
+        public String getNotifyStaffCategories() { return notifyStaffCategories; }
+        public void setNotifyStaffCategories(String v) { this.notifyStaffCategories = v; }
     }
 
     public static class KeepAlive {
@@ -179,5 +196,6 @@ public class AppProperties {
     public Defaults getDefaults() { return defaults; }
     public Ws getWs() { return ws; }
     public Upload getUpload() { return upload; }
+    public Mail getMail() { return mail; }
     public KeepAlive getKeepAlive() { return keepAlive; }
 }

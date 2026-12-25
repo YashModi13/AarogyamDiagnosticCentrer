@@ -16,14 +16,17 @@ public class StaffNotificationService {
     private final StaffNotificationRepository repo;
     private final AdminUserRepository users;
     private final StaffNotificationWebSocketHandler wsHandler;
+    private final EmailNotificationService emailService;
 
     public StaffNotificationService(
             StaffNotificationRepository repo,
             AdminUserRepository users,
-            StaffNotificationWebSocketHandler wsHandler) {
+            StaffNotificationWebSocketHandler wsHandler,
+            EmailNotificationService emailService) {
         this.repo = repo;
         this.users = users;
         this.wsHandler = wsHandler;
+        this.emailService = emailService;
     }
 
     public void notifyUser(Long userId, String category, String severity, String title, String message, String entityType, Object entityId) {
@@ -40,6 +43,8 @@ public class StaffNotificationService {
             StaffNotification saved = repo.save(n);
             long unread = repo.countByRecipientUserIdAndReadFalse(userId);
             wsHandler.pushNotification(userId, saved, unread);
+            users.findById(userId).ifPresent(u ->
+                    emailService.sendStaffAlertEmail(u, saved.getCategory(), saved.getTitle(), saved.getMessage()));
         } catch (Exception ignored) {}
     }
 
