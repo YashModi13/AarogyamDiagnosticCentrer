@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
-import { ADMIN_REST_URLS } from '../../core/rest.url';
+import { ADMIN_REST_URLS, REST_URLS } from '../../core/rest.url';
 import { ADMIN_CONSTANTS } from '../../core/constant';
 
 export type StaffRole = 'SUPER_ADMIN' | 'ADMIN' | 'PHLEBOTOMIST' | 'LAB_TECHNICIAN' | 'PATHOLOGIST';
@@ -210,6 +210,42 @@ export class AdminApiService {
   activityLogsPage(limit: number, offset: number, role = 'ALL', entityType = 'ALL'): Observable<PagedResult<any>> {
     const params = new HttpParams().set('limit', limit).set('offset', offset).set('role', role).set('entityType', entityType);
     return this.get(ADMIN_REST_URLS.ACTIVITY_LOGS, params);
+  }
+
+  databaseSummary(): Observable<any> {
+    return this.get(`${ADMIN_REST_URLS.DATABASE}/summary`);
+  }
+  databaseHistoryPage(limit: number, offset: number, type = 'ALL'): Observable<PagedResult<any>> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset).set('type', type);
+    return this.get(`${ADMIN_REST_URLS.DATABASE}/history`, params);
+  }
+  exportDatabase(schemas?: string[]): Observable<HttpResponse<Blob>> {
+    let params = new HttpParams();
+    if (schemas && schemas.length > 0) params = params.set('schemas', schemas.join(','));
+    return this.http.get(`${ADMIN_REST_URLS.DATABASE}/export`, {
+      headers: this.headers(),
+      params,
+      responseType: 'blob',
+      observe: 'response'
+    });
+  }
+  previewDatabaseImport(file: File): Observable<any> {
+    const fd = new FormData();
+    fd.append('file', file);
+    return this.http.post(`${ADMIN_REST_URLS.DATABASE}/preview`, fd, { headers: this.headers() });
+  }
+  importDatabase(file: File, mode: 'REPLACE' | 'MERGE', schemas?: string[]): Observable<any> {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('mode', mode);
+    if (schemas && schemas.length > 0) fd.append('schemas', schemas.join(','));
+    return this.http.post(`${ADMIN_REST_URLS.DATABASE}/import`, fd, { headers: this.headers() });
+  }
+  restartBackend(): Observable<any> {
+    return this.post(`${ADMIN_REST_URLS.DATABASE}/restart`, {});
+  }
+  keepAlive(): Observable<any> {
+    return this.http.get(REST_URLS.TEST_KEEP_ALIVE);
   }
 
   bookings(): Observable<any[]> { return this.get(ADMIN_REST_URLS.BOOKINGS); }

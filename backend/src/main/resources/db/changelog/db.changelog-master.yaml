@@ -33,3 +33,9 @@ databaseChangeLog:
       file: db/changelog/016-hero-poster-image.sql
   - include:
       file: db/changelog/017-session-token-version.sql
+  - include:
+      file: db/changelog/018-db-backup-permission.sql
+  - include:
+      file: db/changelog/019-db-backup-history.sql
+  - include:
+      file: db/changelog/020-backend-restart-permission.sql

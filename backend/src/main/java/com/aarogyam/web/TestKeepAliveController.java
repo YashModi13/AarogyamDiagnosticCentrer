@@ -1,5 +1,6 @@
 package com.aarogyam.web;
 
+import com.aarogyam.AarogyamApplication;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -53,6 +54,9 @@ public class TestKeepAliveController {
             res.put("databaseError", dbError);
         }
         res.put("timestamp", now);
+        res.put("startedAt", AarogyamApplication.startedAt().toString());
+        res.put("restarting", AarogyamApplication.isRestarting());
+        res.put("restartCount", AarogyamApplication.restartCount());
         res.put("hitCount", count);
         res.put("previousHitAt", previousHit);
         return ResponseEntity.ok(res);

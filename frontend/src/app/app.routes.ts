@@ -31,6 +31,7 @@ export const routes: Routes = [
       { path: 'cms/content', canActivate: [staffRoleGuard], data: { page: 'CMS_CONTENT' }, loadComponent: () => import('./staff/pages/cms-content.component').then(m => m.CmsContentComponent) },
       { path: 'users', canActivate: [staffRoleGuard], data: { page: 'USERS' }, loadComponent: () => import('./staff/pages/users-admin.component').then(m => m.UsersAdminComponent) },
       { path: 'audit-logs', canActivate: [staffRoleGuard], data: { page: 'AUDIT_LOGS' }, loadComponent: () => import('./staff/pages/audit-logs.component').then(m => m.AuditLogsComponent) },
+      { path: 'database', canActivate: [staffRoleGuard], data: { page: 'DB_BACKUP' }, loadComponent: () => import('./staff/pages/database-backup.component').then(m => m.DatabaseBackupComponent) },
       { path: '**', redirectTo: '' }
     ]
   },

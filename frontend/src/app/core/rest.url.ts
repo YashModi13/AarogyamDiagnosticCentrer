@@ -31,6 +31,7 @@ export const ADMIN_REST_URLS = {
   USERS: resolveApiUrl('/api/admin/users'),
   ROLE_PERMISSIONS: resolveApiUrl('/api/admin/role-permissions'),
   ACTIVITY_LOGS: resolveApiUrl('/api/admin/activity-logs'),
+  DATABASE: resolveApiUrl('/api/admin/database'),
   BOOKINGS: resolveApiUrl('/api/admin/bookings'),
   PRESCRIPTIONS: resolveApiUrl('/api/admin/prescriptions'),
   INQUIRIES: resolveApiUrl('/api/admin/inquiries'),

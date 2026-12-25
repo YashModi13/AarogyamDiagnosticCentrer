@@ -47,10 +47,11 @@ import { AdminApiService } from './core/admin-api.service';
               @if (api.hasPage('CMS_CONTENT')) { <a routerLink="/staff/cms/content" routerLinkActive="active">📝 Metrics, Steps, FAQs &amp; Cities</a> }
             }
 
-            @if (api.hasPage('USERS') || api.hasPage('AUDIT_LOGS')) {
+            @if (api.hasPage('USERS') || api.hasPage('AUDIT_LOGS') || api.hasPage('DB_BACKUP')) {
               <div class="sb-group">Super Admin Controls</div>
               @if (api.hasPage('USERS')) { <a routerLink="/staff/users" routerLinkActive="active">👥 Staff Users &amp; Roles</a> }
               @if (api.hasPage('AUDIT_LOGS')) { <a routerLink="/staff/audit-logs" routerLinkActive="active">🕵️ Activity Audit Trail</a> }
+              @if (api.hasPage('DB_BACKUP')) { <a routerLink="/staff/database" routerLinkActive="active">🗄️ Database Export &amp; Import</a> }
             }
           </nav>
         </aside>

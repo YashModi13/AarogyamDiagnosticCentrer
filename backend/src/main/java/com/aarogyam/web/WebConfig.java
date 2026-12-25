@@ -44,7 +44,8 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 .allowedOriginPatterns(origins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("*");
+                .allowedHeaders("*")
+                .exposedHeaders("Content-Disposition");
     }
 
     @Override
@@ -83,6 +84,7 @@ public class WebConfig implements WebMvcConfigurer {
             private String requiredPageForPath(String path) {
                 if (path.startsWith("/api/admin/users") || path.startsWith("/api/admin/role-permissions")) return "USERS";
                 if (path.startsWith("/api/admin/activity-logs")) return "AUDIT_LOGS";
+                if (path.startsWith("/api/admin/database")) return "DB_BACKUP";
                 if (path.startsWith("/api/admin/cms/home-sections") || path.startsWith("/api/admin/cms/hero-slides")) return "CMS_SECTIONS";
                 if (path.startsWith("/api/admin/cms/settings") || path.startsWith("/api/admin/cms/nav-links")) return "CMS_SETTINGS";
                 if (path.startsWith("/api/admin/cms")) return "CMS_CONTENT";

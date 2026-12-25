@@ -35,6 +35,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
             <option value="TEST">TEST</option>
             <option value="OFFER">OFFER</option>
             <option value="CMS">CMS</option>
+            <option value="DATABASE">DATABASE</option>
           </select>
           <button type="button" class="btn btn-outline btn-sm" (click)="load()">↻ Refresh</button>
         </div>

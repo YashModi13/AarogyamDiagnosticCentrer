@@ -199,6 +199,20 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   }
                 </div>
               </div>
+              <div class="full-col">
+                <label>Allowed Actions (incl. Database Export / Import)</label>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:6px;padding:8px;border:1px solid var(--border);border-radius:8px;background:#F8FAFC">
+                  @for (act of allActionKeys; track act) {
+                    <label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500">
+                      <input type="checkbox"
+                             [checked]="hasPermToken(editingPerm()!.allowedActions, act)"
+                             [disabled]="editingPerm()!.roleCode === 'SUPER_ADMIN'"
+                             (change)="togglePermAction(act)" />
+                      <span>{{ act }}</span>
+                    </label>
+                  }
+                </div>
+              </div>
             </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
               <button type="button" class="btn btn-outline" (click)="editingPerm.set(null)">Cancel</button>
@@ -311,7 +325,15 @@ export class UsersAdminComponent implements OnInit {
   allPageKeys = [
     'OVERVIEW', 'BOOKINGS', 'MESSAGES', 'PRESCRIPTIONS', 'INQUIRIES',
     'PACKAGES', 'TESTS', 'CATEGORIES', 'OFFERS',
-    'CMS_SECTIONS', 'CMS_SETTINGS', 'CMS_CONTENT', 'USERS', 'AUDIT_LOGS'
+    'CMS_SECTIONS', 'CMS_SETTINGS', 'CMS_CONTENT', 'USERS', 'AUDIT_LOGS', 'DB_BACKUP'
+  ];
+
+  allActionKeys = [
+    'ASSIGN_STAFF', 'UPDATE_ANY_STATUS', 'DELETE_BOOKING', 'AUTO_SEND', 'MANAGE_GATEWAY',
+    'CONFIRM_VISIT', 'MARK_SAMPLE_COLLECTED', 'MARK_PROCESSING', 'MARK_REPORT_READY', 'ADD_NOTES',
+    'MANAGE_PRESCRIPTIONS', 'REVIEW_PRESCRIPTIONS', 'DELETE_PRESCRIPTION', 'MANAGE_INQUIRIES',
+    'MANAGE_CATALOG', 'MANAGE_CMS', 'MANAGE_USERS', 'VIEW_AUDIT_LOGS',
+    'EXPORT_DATABASE', 'IMPORT_DATABASE', 'RESTART_BACKEND'
   ];
 
   ngOnInit() {
@@ -475,6 +497,14 @@ export class UsersAdminComponent implements OnInit {
     const set = new Set(this.splitCsv(e.allowedPages));
     if (set.has(pg)) set.delete(pg); else set.add(pg);
     e.allowedPages = this.allPageKeys.filter(k => set.has(k)).join(',');
+  }
+
+  togglePermAction(act: string) {
+    const e = this.editingPerm();
+    if (!e) return;
+    const set = new Set(this.splitCsv(e.allowedActions));
+    if (set.has(act)) set.delete(act); else set.add(act);
+    e.allowedActions = this.allActionKeys.filter(k => set.has(k)).join(',');
   }
 
   openEditPerm(rp: any) { this.editingPerm.set({ ...rp }); }
