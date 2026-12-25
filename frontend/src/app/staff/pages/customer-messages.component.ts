@@ -113,17 +113,9 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <label>Template ID (optional)</label>
                   <input [(ngModel)]="cfg.whatsappTemplateName" placeholder="e.g. 12" />
                 </div>
-                <div>
-                  <label>
-                    API Key Override {{ cfg.hasWhatsappToken ? '(Saved)' : '' }}
-                    @if (cfg.hasWhatsappToken) {
-                      <button type="button" class="btn-link" style="margin-left:6px;color:#DC2626" (click)="clearSavedToken('WHATSAPP')">Clear</button>
-                    }
-                  </label>
-                  <input [(ngModel)]="cfg.whatsappApiToken" type="password" autocomplete="new-password" placeholder="Reuses BREVO_API_KEY" />
-                </div>
               </div>
-              <small class="muted">Requires a connected WhatsApp Business Account &amp; approved template inside Brevo.</small>
+              <div class="env-key-note">✓ Automatically uses <code>BREVO_API_KEY</code> from server environment (same key as Email).</div>
+              <small class="muted" style="display:block;margin-top:4px">Requires a connected WhatsApp Business Account &amp; approved template inside Brevo.</small>
             } @else if (cfg.whatsappProvider === 'META_CLOUD_API') {
               <div class="cfg-grid">
                 <div>
@@ -180,17 +172,9 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <label>Sender Name (max 11 chars)</label>
                   <input [(ngModel)]="cfg.smsSenderId" maxlength="11" placeholder="Aarogyam" />
                 </div>
-                <div>
-                  <label>
-                    API Key Override {{ cfg.hasSmsToken ? '(Saved)' : '' }}
-                    @if (cfg.hasSmsToken) {
-                      <button type="button" class="btn-link" style="margin-left:6px;color:#DC2626" (click)="clearSavedToken('SMS')">Clear</button>
-                    }
-                  </label>
-                  <input [(ngModel)]="cfg.smsGatewayToken" type="password" autocomplete="new-password" placeholder="Reuses BREVO_API_KEY" />
-                </div>
               </div>
-              <small class="muted">Brevo SMS requires SMS account activation + credits (or use Fast2SMS / Android SIM Gateway for India).</small>
+              <div class="env-key-note">✓ Automatically uses <code>BREVO_API_KEY</code> from server environment (same key as Email).</div>
+              <small class="muted" style="display:block;margin-top:4px">Brevo SMS requires SMS account activation + credits (or use Fast2SMS / Android SIM Gateway for India).</small>
             } @else if (cfg.smsProvider === 'ANDROID_SMS_GATEWAY') {
               <div class="cfg-grid">
                 <div>
@@ -685,6 +669,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
     .cfg-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
     .toggle-inline { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 0.84rem; color: #0F172A; cursor: pointer; margin: 0; }
     .test-result { margin-top: 10px; background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; color: #1E3A8A; }
+    .env-key-note { background: #F0FDF4; border: 1px solid #BBF7D0; color: #166534; padding: 6px 10px; border-radius: 8px; font-size: 0.77rem; font-weight: 600; }
     .err-banner { background: #FEE2E2; color: #991B1B; padding: 9px 12px; border-radius: 8px; font-size: 0.83rem; font-weight: 600; }
     .btn-link { background: none; border: 0; padding: 2px 0; color: var(--indigo); font-size: 0.72rem; cursor: pointer; text-decoration: underline; }
     .preview-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

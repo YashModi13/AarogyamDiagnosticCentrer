@@ -170,7 +170,7 @@ public class BusinessAutoSenderService {
         MessagingConfig cfg = currentConfig();
         String provider = nz(cfg.getWhatsappProvider()).toUpperCase();
         return switch (provider) {
-            case "BREVO_WHATSAPP" -> (!nz(cfg.getWhatsappApiToken()).isBlank() || !nz(props.getMail().getBrevo().getApiKey()).isBlank())
+            case "BREVO_WHATSAPP" -> !nz(props.getMail().getBrevo().getApiKey()).isBlank()
                     && !nz(props.getMail().getBrevo().getWhatsappApiUrl()).isBlank()
                     && (!nz(cfg.getWhatsappPhoneNumberId()).isBlank()
                         || !nz(props.getMail().getBrevo().getWhatsappSenderNumber()).isBlank()
@@ -185,7 +185,7 @@ public class BusinessAutoSenderService {
         MessagingConfig cfg = currentConfig();
         String provider = nz(cfg.getSmsProvider()).toUpperCase();
         return switch (provider) {
-            case "BREVO_SMS" -> (!nz(cfg.getSmsGatewayToken()).isBlank() || !nz(props.getMail().getBrevo().getApiKey()).isBlank())
+            case "BREVO_SMS" -> !nz(props.getMail().getBrevo().getApiKey()).isBlank()
                     && !nz(props.getMail().getBrevo().getSmsApiUrl()).isBlank();
             case "ANDROID_SMS_GATEWAY", "CUSTOM_WEBHOOK" -> !nz(cfg.getSmsGatewayUrl()).isBlank();
             case "FAST2SMS" -> !nz(cfg.getSmsGatewayToken()).isBlank();
@@ -253,9 +253,9 @@ public class BusinessAutoSenderService {
         try {
             if ("BREVO_WHATSAPP".equals(provider)) {
                 AppProperties.Mail.BrevoConfig brevo = props.getMail().getBrevo();
-                String apiKey = !nz(cfg.getWhatsappApiToken()).isBlank() ? nz(cfg.getWhatsappApiToken()) : nz(brevo.getApiKey());
+                String apiKey = nz(brevo.getApiKey());
                 if (apiKey.isBlank() || nz(brevo.getWhatsappApiUrl()).isBlank()) {
-                    return new SendOutcome(false, "NOT_CONFIGURED", "Missing BREVO_API_KEY or BREVO_WHATSAPP_API_URL");
+                    return new SendOutcome(false, "NOT_CONFIGURED", "Missing BREVO_API_KEY or BREVO_WHATSAPP_API_URL in server environment");
                 }
                 String senderNumber = !nz(cfg.getWhatsappPhoneNumberId()).isBlank()
                         ? nz(cfg.getWhatsappPhoneNumberId())
@@ -344,9 +344,9 @@ public class BusinessAutoSenderService {
         try {
             if ("BREVO_SMS".equals(provider)) {
                 AppProperties.Mail.BrevoConfig brevo = props.getMail().getBrevo();
-                String apiKey = !nz(cfg.getSmsGatewayToken()).isBlank() ? nz(cfg.getSmsGatewayToken()) : nz(brevo.getApiKey());
+                String apiKey = nz(brevo.getApiKey());
                 if (apiKey.isBlank() || nz(brevo.getSmsApiUrl()).isBlank()) {
-                    return new SendOutcome(false, "NOT_CONFIGURED", "Missing BREVO_API_KEY or BREVO_SMS_API_URL");
+                    return new SendOutcome(false, "NOT_CONFIGURED", "Missing BREVO_API_KEY or BREVO_SMS_API_URL in server environment");
                 }
                 String sender = !nz(cfg.getSmsSenderId()).isBlank() ? nz(cfg.getSmsSenderId()) : nz(brevo.getSmsSender());
                 if (sender.isBlank()) sender = "Aarogyam";
@@ -442,7 +442,7 @@ public class BusinessAutoSenderService {
             return "HTTP " + statusCode + ": Brevo SMS is not activated on your account yet. Contact Brevo Support (contact@sendinblue.com) to activate SMS + add credits, or switch SMS to Fast2SMS / Android SIM Gateway.";
         }
         if (statusCode == 401 && lower.contains("key not found")) {
-            return "HTTP 401: Invalid API key override saved. Click Clear next to API Key Override to reuse Render BREVO_API_KEY.";
+            return "HTTP 401: Invalid API key. Check BREVO_API_KEY in server environment (or your selected provider key).";
         }
         if (lower.contains("not enough credit") || lower.contains("insufficient credit")) {
             return "HTTP " + statusCode + ": Insufficient provider credits. Top up credits in your provider dashboard or switch provider.";
