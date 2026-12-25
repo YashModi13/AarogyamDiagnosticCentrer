@@ -64,7 +64,7 @@ AarogyamDiagnosticCentrer/
 │       │   └── web/                  # Controllers, services, security filters/interceptors, DB backup engine, WS
 │       └── resources/
 │           ├── application.properties
-│           └── db/changelog/         # Liquibase master YAML + 001–029 SQL migrations
+│           └── db/changelog/         # Liquibase master YAML + 001–030 SQL migrations
 └── frontend/
     ├── proxy.conf.json               # Local dev proxy (/api -> http://localhost:8081)
     └── src/
@@ -117,6 +117,7 @@ PostgreSQL is organized into **4 application schemas** (`cms`, `catalog`, `order
 | `027-message-templates.sql` | Creates `admin.message_template` (DB-backed HTML/text templates for Email, SMS & WhatsApp triggers), seeds 6 polished templates, and grants `MANAGE_TEMPLATES` to `SUPER_ADMIN` |
 | `028-email-template-logo.sql` | Upgrades all 4 HTML email templates with `{{logoHtml}}` (uses `app.mail.logo-url` image when set, or a Gmail-safe bordered **AAROGYAM** badge by default) |
 | `029-default-sms-booking-templates.sql` | Seeds default DB templates for booking status & report-ready updates across SMS, WhatsApp & Email (`BOOKING_ALERT_SMS`, `BOOKING_ALERT_WHATSAPP`, `REPORT_READY_SMS`, `REPORT_READY_WHATSAPP`, `REPORT_READY_EMAIL`) |
+| `030-keep-free-brevo-providers.sql` | Hides paid/unused gateway options (`META_CLOUD_API`, `FAST2SMS`, `CUSTOM_WEBHOOK`), keeping only **Brevo** (Email/SMS/WhatsApp via shared `BREVO_API_KEY`) and free **Android SIM Gateway** visible in Gateway Setup |
 
 ### JPA Entities (32)
 - **`cms`:** `AdvantageItem`, `CollectionSlot`, `FaqItem`, `HeroOfferSlide`, `HomeSection`, `LookupOption`, `NavLink`, `PartnerModel`, `PincodeZone`, `ServiceableCity`, `SiteSetting`, `TrustMetric`, `WorkflowStep`

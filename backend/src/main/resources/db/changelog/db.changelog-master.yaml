@@ -57,3 +57,5 @@ databaseChangeLog:
       file: db/changelog/028-email-template-logo.sql
   - include:
       file: db/changelog/029-default-sms-booking-templates.sql
+  - include:
+      file: db/changelog/030-keep-free-brevo-providers.sql
