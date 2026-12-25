@@ -123,6 +123,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <input [(ngModel)]="cfg.whatsappApiToken" type="password" autocomplete="new-password" placeholder="Reuses BREVO_API_KEY" />
                 </div>
               </div>
+              <small class="muted">Requires a connected WhatsApp Business Account &amp; approved template inside Brevo.</small>
             } @else if (cfg.whatsappProvider === 'META_CLOUD_API') {
               <div class="cfg-grid">
                 <div>
@@ -130,8 +131,13 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <input [(ngModel)]="cfg.whatsappPhoneNumberId" placeholder="4829104729183" />
                 </div>
                 <div>
-                  <label>Access Token {{ cfg.hasWhatsappToken ? '(Saved)' : '' }}</label>
-                  <input [(ngModel)]="cfg.whatsappApiToken" type="password" placeholder="EAAG..." />
+                  <label>
+                    Access Token {{ cfg.hasWhatsappToken ? '(Saved)' : '' }}
+                    @if (cfg.hasWhatsappToken) {
+                      <button type="button" class="btn-link" style="margin-left:6px;color:#DC2626" (click)="clearSavedToken('WHATSAPP')">Clear</button>
+                    }
+                  </label>
+                  <input [(ngModel)]="cfg.whatsappApiToken" type="password" autocomplete="new-password" placeholder="EAAG..." />
                 </div>
                 <div>
                   <label>Template Name (optional)</label>
@@ -149,8 +155,13 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <input [(ngModel)]="cfg.whatsappWebhookUrl" placeholder="https://..." />
                 </div>
                 <div>
-                  <label>Bearer Token {{ cfg.hasWhatsappToken ? '(Saved)' : '' }}</label>
-                  <input [(ngModel)]="cfg.whatsappApiToken" type="password" placeholder="Optional" />
+                  <label>
+                    Bearer Token {{ cfg.hasWhatsappToken ? '(Saved)' : '' }}
+                    @if (cfg.hasWhatsappToken) {
+                      <button type="button" class="btn-link" style="margin-left:6px;color:#DC2626" (click)="clearSavedToken('WHATSAPP')">Clear</button>
+                    }
+                  </label>
+                  <input [(ngModel)]="cfg.whatsappApiToken" type="password" autocomplete="new-password" placeholder="Optional" />
                 </div>
               </div>
             }
@@ -179,6 +190,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <input [(ngModel)]="cfg.smsGatewayToken" type="password" autocomplete="new-password" placeholder="Reuses BREVO_API_KEY" />
                 </div>
               </div>
+              <small class="muted">Brevo SMS requires SMS account activation + credits (or use Fast2SMS / Android SIM Gateway for India).</small>
             } @else if (cfg.smsProvider === 'ANDROID_SMS_GATEWAY') {
               <div class="cfg-grid">
                 <div>
@@ -186,15 +198,25 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <input [(ngModel)]="cfg.smsGatewayUrl" placeholder="https://api.sms-gate.app/..." />
                 </div>
                 <div>
-                  <label>Credentials {{ cfg.hasSmsToken ? '(Saved)' : '' }}</label>
-                  <input [(ngModel)]="cfg.smsGatewayToken" type="password" placeholder="user:password" />
+                  <label>
+                    Credentials {{ cfg.hasSmsToken ? '(Saved)' : '' }}
+                    @if (cfg.hasSmsToken) {
+                      <button type="button" class="btn-link" style="margin-left:6px;color:#DC2626" (click)="clearSavedToken('SMS')">Clear</button>
+                    }
+                  </label>
+                  <input [(ngModel)]="cfg.smsGatewayToken" type="password" autocomplete="new-password" placeholder="user:password" />
                 </div>
               </div>
             } @else if (cfg.smsProvider === 'FAST2SMS') {
               <div class="cfg-grid">
                 <div>
-                  <label>Fast2SMS API Key {{ cfg.hasSmsToken ? '(Saved)' : '' }}</label>
-                  <input [(ngModel)]="cfg.smsGatewayToken" type="password" placeholder="API key" />
+                  <label>
+                    Fast2SMS API Key {{ cfg.hasSmsToken ? '(Saved)' : '' }}
+                    @if (cfg.hasSmsToken) {
+                      <button type="button" class="btn-link" style="margin-left:6px;color:#DC2626" (click)="clearSavedToken('SMS')">Clear</button>
+                    }
+                  </label>
+                  <input [(ngModel)]="cfg.smsGatewayToken" type="password" autocomplete="new-password" placeholder="API key" />
                 </div>
                 <div>
                   <label>Sender ID (optional)</label>
@@ -208,8 +230,13 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <input [(ngModel)]="cfg.smsGatewayUrl" placeholder="https://..." />
                 </div>
                 <div>
-                  <label>Bearer Token {{ cfg.hasSmsToken ? '(Saved)' : '' }}</label>
-                  <input [(ngModel)]="cfg.smsGatewayToken" type="password" placeholder="Optional" />
+                  <label>
+                    Bearer Token {{ cfg.hasSmsToken ? '(Saved)' : '' }}
+                    @if (cfg.hasSmsToken) {
+                      <button type="button" class="btn-link" style="margin-left:6px;color:#DC2626" (click)="clearSavedToken('SMS')">Clear</button>
+                    }
+                  </label>
+                  <input [(ngModel)]="cfg.smsGatewayToken" type="password" autocomplete="new-password" placeholder="Optional" />
                 </div>
               </div>
             }

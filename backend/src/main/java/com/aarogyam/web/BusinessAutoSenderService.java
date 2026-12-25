@@ -135,25 +135,31 @@ public class BusinessAutoSenderService {
         String waProvider = nz(cfg.getWhatsappProvider()).isBlank() ? "NONE" : cfg.getWhatsappProvider().trim().toUpperCase();
         String smsProvider = nz(cfg.getSmsProvider()).isBlank() ? "NONE" : cfg.getSmsProvider().trim().toUpperCase();
 
-        SendOutcome wa = sendWhatsapp(cfg, dummyBooking, dummyNotif, fullPhone);
-        dispatchLog.record("WHATSAPP", waProvider, "TEST", "+" + fullPhone, "Test Recipient",
-                "Test Message", text, mapLogStatus(wa),
-                wa.sent() ? null : wa.infoOrError(),
-                wa.sent() ? wa.infoOrError() : null,
-                "TEST", null, triggeredBy);
-
-        SendOutcome sms = sendSms(cfg, dummyBooking, dummyNotif, recipient10, fullPhone);
-        dispatchLog.record("SMS", smsProvider, "TEST", "+" + fullPhone, "Test Recipient",
-                "Test Message", text, mapLogStatus(sms),
-                sms.sent() ? null : sms.infoOrError(),
-                sms.sent() ? sms.infoOrError() : null,
-                "TEST", null, triggeredBy);
-
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("businessPhone", cfg.getBusinessPhone());
-        result.put("to", "+" + fullPhone);
-        result.put("whatsapp", Map.of("sent", wa.sent(), "state", wa.state(), "provider", waProvider, "detail", wa.infoOrError()));
-        result.put("sms", Map.of("sent", sms.sent(), "state", sms.state(), "provider", smsProvider, "detail", sms.infoOrError()));
+        result.put("to", recipient10.length() == 10 ? ("+" + fullPhone) : (email != null ? email.trim() : ""));
+
+        if (recipient10.length() == 10) {
+            SendOutcome wa = sendWhatsapp(cfg, dummyBooking, dummyNotif, fullPhone);
+            dispatchLog.record("WHATSAPP", waProvider, "TEST", "+" + fullPhone, "Test Recipient",
+                    "Test Message", text, mapLogStatus(wa),
+                    wa.sent() ? null : wa.infoOrError(),
+                    wa.sent() ? wa.infoOrError() : null,
+                    "TEST", null, triggeredBy);
+            result.put("whatsapp", Map.of("sent", wa.sent(), "state", wa.state(), "provider", waProvider, "detail", wa.infoOrError()));
+
+            SendOutcome sms = sendSms(cfg, dummyBooking, dummyNotif, recipient10, fullPhone);
+            dispatchLog.record("SMS", smsProvider, "TEST", "+" + fullPhone, "Test Recipient",
+                    "Test Message", text, mapLogStatus(sms),
+                    sms.sent() ? null : sms.infoOrError(),
+                    sms.sent() ? sms.infoOrError() : null,
+                    "TEST", null, triggeredBy);
+            result.put("sms", Map.of("sent", sms.sent(), "state", sms.state(), "provider", smsProvider, "detail", sms.infoOrError()));
+        } else {
+            result.put("whatsapp", Map.of("sent", false, "state", "SKIPPED", "provider", waProvider, "detail", "Enter a valid 10-digit mobile number to test WhatsApp"));
+            result.put("sms", Map.of("sent", false, "state", "SKIPPED", "provider", smsProvider, "detail", "Enter a valid 10-digit mobile number to test SMS"));
+        }
+
         if (email != null && !email.isBlank()) {
             result.put("email", emailService.sendTestEmail(email.trim(), "Aarogyam Test Notification", text, triggeredBy));
         }
@@ -426,7 +432,22 @@ public class BusinessAutoSenderService {
         if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
             return new SendOutcome(true, "AUTO_SENT", "HTTP " + resp.statusCode() + (nz(resp.body()).isBlank() ? "" : " " + truncate(resp.body())));
         }
-        return new SendOutcome(false, "FAILED", "HTTP " + resp.statusCode() + ": " + truncate(resp.body()));
+        return new SendOutcome(false, "FAILED", friendlyProviderError(resp.statusCode(), resp.body()));
+    }
+
+    private static String friendlyProviderError(int statusCode, String rawBody) {
+        String body = rawBody != null ? rawBody : "";
+        String lower = body.toLowerCase();
+        if (lower.contains("sms sending status is not yet activated")) {
+            return "HTTP " + statusCode + ": Brevo SMS is not activated on your account yet. Contact Brevo Support (contact@sendinblue.com) to activate SMS + add credits, or switch SMS to Fast2SMS / Android SIM Gateway.";
+        }
+        if (statusCode == 401 && lower.contains("key not found")) {
+            return "HTTP 401: Invalid API key override saved. Click Clear next to API Key Override to reuse Render BREVO_API_KEY.";
+        }
+        if (lower.contains("not enough credit") || lower.contains("insufficient credit")) {
+            return "HTTP " + statusCode + ": Insufficient provider credits. Top up credits in your provider dashboard or switch provider.";
+        }
+        return "HTTP " + statusCode + ": " + truncate(body);
     }
 
     private void applyState(
