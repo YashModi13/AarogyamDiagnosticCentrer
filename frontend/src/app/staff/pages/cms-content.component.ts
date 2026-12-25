@@ -202,7 +202,7 @@ import { AdminApiService } from '../core/admin-api.service';
   `,
   styles: [`
     .tabs-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-    .tabs-bar button { border: 1px solid var(--border); background: #fff; padding: 7px 14px; border-radius: 999px; font-weight: 600; font-size: 0.84rem; cursor: pointer; }
+    .tabs-bar button { border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 7px 14px; border-radius: 999px; font-weight: 600; font-size: 0.84rem; cursor: pointer; }
     .tabs-bar button.active { background: var(--indigo); color: #fff; border-color: var(--indigo); }
     .subhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; }
   `]

@@ -35,14 +35,14 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
       </div>
 
       @if (savedShare(); as share) {
-        <div class="card" style="margin-bottom:16px;border:1px solid #86EFAC;background:#F0FDF4;padding:14px 16px">
+        <div class="card" style="margin-bottom:16px;border:1px solid var(--soft-green-border);background:var(--soft-green-bg);color:var(--soft-green-text);padding:14px 16px">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
             <div style="flex:1;min-width:260px">
               <strong style="color:#166534">Saved {{ share.fullName }} ({{ share.username }})</strong>
               <p class="muted" style="font-size:.82rem;margin:2px 0 8px">
                 Copy full login info or send it directly to {{ share.phone || 'staff WhatsApp' }}:
               </p>
-              <pre style="margin:0;padding:10px;background:#fff;border:1px solid #BBF7D0;border-radius:8px;font-size:.79rem;white-space:pre-wrap;font-family:inherit;color:#0F172A">{{ share.text }}</pre>
+              <pre style="margin:0;padding:10px;background:var(--surface);border:1px solid var(--soft-green-border);border-radius:8px;font-size:.79rem;white-space:pre-wrap;font-family:inherit;color:var(--text)">{{ share.text }}</pre>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-outline btn-sm" (click)="copyShare(share.text, 'banner')">
@@ -201,7 +201,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
               </div>
               <div class="full-col">
                 <label>Allowed Admin UI Pages</label>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:6px;padding:8px;border:1px solid var(--border);border-radius:8px;background:#F8FAFC">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:6px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt)">
                   @for (pg of allPageKeys; track pg) {
                     <label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500">
                       <input type="checkbox"
@@ -215,7 +215,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
               </div>
               <div class="full-col">
                 <label>Allowed Actions (incl. Database Export / Import)</label>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:6px;padding:8px;border:1px solid var(--border);border-radius:8px;background:#F8FAFC">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:6px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt)">
                   @for (act of allActionKeys; track act) {
                     <label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500">
                       <input type="checkbox"
@@ -260,7 +260,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                 <input type="tel" [(ngModel)]="editing()!.phone" maxlength="14" placeholder="10-digit mobile (e.g. 9825011223)" required />
               </div>
               <div class="full-col">
-                <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#F8FAFC">
+                <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt)">
                   <input type="checkbox" [(ngModel)]="editing()!.twoFactorEnabled" />
                   <span><b>Require Two-Factor Authentication (Gmail OTP)</b> on sign-in for this user</span>
                 </label>

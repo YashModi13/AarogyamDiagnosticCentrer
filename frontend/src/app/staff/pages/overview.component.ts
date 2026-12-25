@@ -46,7 +46,7 @@ interface ChartPoint {
       <div class="role-scope-bar">
         <div>
           <strong>{{ api.session()?.roleTitle || api.role() }}</strong>
-          <small style="display:block;color:#334155">{{ api.session()?.workScope }}</small>
+          <small style="display:block;color:var(--soft-indigo-text);opacity:0.88">{{ api.session()?.workScope }}</small>
         </div>
         @if (api.hasPage('BOOKINGS')) {
           <a routerLink="/staff/bookings" class="btn btn-primary btn-sm">{{ bookingQueueBtn() }}</a>
@@ -297,7 +297,7 @@ interface ChartPoint {
     .filter-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .seg-pills {
       display: inline-flex;
-      background: #fff;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 999px;
       padding: 3px;
@@ -316,7 +316,7 @@ interface ChartPoint {
     .seg-pills button.active { background: var(--indigo); color: #fff; }
 
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 14px; }
-    .role-scope-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #EEF2FF; border: 1px solid #C7D2FE; color: #1E1B4B; padding: 11px 16px; border-radius: 10px; margin-bottom: 16px; }
+    .role-scope-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--soft-indigo-bg); border: 1px solid var(--soft-indigo-border); color: var(--soft-indigo-text); padding: 11px 16px; border-radius: 10px; margin-bottom: 16px; }
     .kpi { display: flex; flex-direction: column; gap: 6px; transition: transform 0.15s; }
     .kpi:hover { transform: translateY(-2px); border-color: var(--indigo-mid); }
     .kpi strong { font-size: 1.75rem; color: var(--indigo); }
@@ -331,7 +331,8 @@ interface ChartPoint {
       align-items: center;
       gap: 6px;
       border: 1px solid var(--border);
-      background: #F8FAFC;
+      background: var(--surface-alt);
+      color: var(--text);
       border-radius: 999px;
       padding: 4px 10px;
       font-size: 0.75rem;
@@ -344,7 +345,7 @@ interface ChartPoint {
     .line-svg { width: 100%; height: auto; display: block; overflow: visible; }
     .point-strip {
       margin-top: 8px;
-      background: #F8FAFC;
+      background: var(--surface-alt);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 8px 12px;
@@ -357,7 +358,7 @@ interface ChartPoint {
 
     .status-bars { display: flex; flex-direction: column; gap: 11px; }
     .sb-top { display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 4px; }
-    .sb-track { height: 8px; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
+    .sb-track { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; }
     .sb-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
     .visit-split {
       margin-top: 18px;
@@ -367,7 +368,7 @@ interface ChartPoint {
       grid-template-columns: 1fr 1fr;
       gap: 10px;
     }
-    .visit-split div { background: #F8FAFC; border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; }
+    .visit-split div { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--text); }
     .visit-split strong { font-size: 1.2rem; color: var(--indigo); }
 
     .two-col { display: grid; gap: 16px; }

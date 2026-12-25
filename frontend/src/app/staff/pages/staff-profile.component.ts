@@ -37,13 +37,13 @@ type ProfileTab = 'profile' | 'theme' | 'notifications' | 'security' | 'activity
     </div>
 
     @if (errorMsg()) {
-      <div class="card" style="margin-bottom:16px;border:1px solid #FCA5A5;background:#FEF2F2;color:#991B1B;padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
+      <div class="card" style="margin-bottom:16px;border:1px solid var(--soft-red-border);background:var(--soft-red-bg);color:var(--soft-red-text);padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
         <span><strong>Error:</strong> {{ errorMsg() }}</span>
         <button type="button" class="btn btn-outline btn-sm" (click)="errorMsg.set('')">✕</button>
       </div>
     }
     @if (successMsg()) {
-      <div class="card" style="margin-bottom:16px;border:1px solid #86EFAC;background:#F0FDF4;color:#166534;padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
+      <div class="card" style="margin-bottom:16px;border:1px solid var(--soft-green-border);background:var(--soft-green-bg);color:var(--soft-green-text);padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
         <span><strong>Saved:</strong> {{ successMsg() }}</span>
         <button type="button" class="btn btn-outline btn-sm" (click)="successMsg.set('')">✕</button>
       </div>
@@ -322,7 +322,7 @@ type ProfileTab = 'profile' | 'theme' | 'notifications' | 'security' | 'activity
       cursor: pointer; transition: transform 0.15s;
     }
     .color-dot:hover { transform: scale(1.1); }
-    .color-dot.selected { border-color: #0F172A; box-shadow: 0 0 0 3px rgba(78, 71, 181, 0.35); }
+    .color-dot.selected { border-color: var(--text); box-shadow: 0 0 0 3px rgba(78, 71, 181, 0.35); }
     .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
     .theme-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
     .theme-card {

@@ -147,7 +147,7 @@ import { resolveApiUrl } from '../../core/constant';
                 <option value="slide-theme-2">slide-theme-2 (Teal/Royal)</option>
               </select>
             </div>
-            <div class="full-col" style="background:#F8FAFC;border:1px solid var(--border);border-radius:9px;padding:12px">
+            <div class="full-col" style="background:var(--surface-alt);border:1px solid var(--border);border-radius:9px;padding:12px">
               <label>Upload Custom Banner / Poster Image (JPG, PNG, WEBP)</label>
               <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:4px">
                 <input type="file" accept="image/*" (change)="onPosterPicked($event)" style="width:auto;padding:5px" />

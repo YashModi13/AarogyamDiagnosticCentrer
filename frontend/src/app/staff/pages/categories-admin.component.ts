@@ -119,11 +119,11 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
     }
   `,
   styles: [`
-    .tab-pills { display: flex; gap: 6px; background: #fff; border: 1px solid var(--border); padding: 4px; border-radius: 9px; }
-    .tab-pills button { border: 0; background: transparent; padding: 6px 12px; border-radius: 6px; font-weight: 600; font-size: 0.8rem; cursor: pointer; color: #475569; }
+    .tab-pills { display: flex; gap: 6px; background: var(--surface); border: 1px solid var(--border); padding: 4px; border-radius: 9px; }
+    .tab-pills button { border: 0; background: transparent; padding: 6px 12px; border-radius: 6px; font-weight: 600; font-size: 0.8rem; cursor: pointer; color: var(--muted); }
     .tab-pills button.active { background: var(--indigo); color: #fff; }
-    .err-bar { display: flex; justify-content: space-between; align-items: center; background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; font-size: 0.85rem; }
-    code { background: #F1F5F9; padding: 2px 6px; border-radius: 5px; font-size: 0.8rem; }
+    .err-bar { display: flex; justify-content: space-between; align-items: center; background: var(--soft-red-bg); border: 1px solid var(--soft-red-border); color: var(--soft-red-text); padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; font-size: 0.85rem; }
+    code { background: var(--surface-alt); color: var(--text); padding: 2px 6px; border-radius: 5px; font-size: 0.8rem; }
   `]
 })
 export class CategoriesAdminComponent implements OnInit {

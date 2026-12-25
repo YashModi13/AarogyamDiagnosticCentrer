@@ -248,7 +248,7 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
     .msg-badges { display: flex; flex-direction: column; gap: 5px; }
     .msg-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .btn-link { background: none; border: 0; padding: 0; color: var(--indigo); font-size: 0.71rem; cursor: pointer; text-decoration: underline; }
-    .quick-alert-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #F0FDF4; border: 1px solid #86EFAC; color: #14532D; padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; }
+    .quick-alert-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--soft-green-bg); border: 1px solid var(--soft-green-border); color: var(--soft-green-text); padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; }
   `]
 })
 export class BookingsComponent implements OnInit {

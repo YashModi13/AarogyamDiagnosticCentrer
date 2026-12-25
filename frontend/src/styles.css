@@ -12,9 +12,25 @@
   --ice: #F2F6FC;
   --bg: #F6F8FC;
   --surface: #FFFFFF;
+  --surface-alt: #F8FAFC;
   --border: #E2E8F0;
   --text: #111827;
   --muted: #5A6478;
+  --soft-indigo-bg: #EEF2FF;
+  --soft-indigo-border: #C7D2FE;
+  --soft-indigo-text: #1E1B4B;
+  --soft-blue-bg: #EFF6FF;
+  --soft-blue-border: #BFDBFE;
+  --soft-blue-text: #1E3A8A;
+  --soft-green-bg: #F0FDF4;
+  --soft-green-border: #86EFAC;
+  --soft-green-text: #166534;
+  --soft-amber-bg: #FFFBEB;
+  --soft-amber-border: #FCD34D;
+  --soft-amber-text: #92400E;
+  --soft-red-bg: #FEF2F2;
+  --soft-red-border: #FCA5A5;
+  --soft-red-text: #991B1B;
   --shadow-sm: 0 2px 10px rgba(15, 29, 66, 0.05);
   --shadow-md: 0 8px 28px rgba(15, 29, 66, 0.08);
   --shadow-lg: 0 18px 44px rgba(15, 29, 66, 0.12);
@@ -237,8 +253,43 @@ table.data-table tr:hover td { background: #FAFCFF; }
   color: var(--text);
   border: 1px solid var(--border);
 }
+.admin-shell[data-theme-mode='DARK'] {
+  --surface-alt: rgba(15, 23, 42, 0.72);
+  --soft-indigo-bg: rgba(99, 102, 241, 0.16);
+  --soft-indigo-border: rgba(129, 140, 248, 0.38);
+  --soft-indigo-text: #E0E7FF;
+  --soft-blue-bg: rgba(59, 130, 246, 0.16);
+  --soft-blue-border: rgba(96, 165, 250, 0.38);
+  --soft-blue-text: #BFDBFE;
+  --soft-green-bg: rgba(16, 185, 129, 0.15);
+  --soft-green-border: rgba(52, 211, 153, 0.38);
+  --soft-green-text: #6EE7B7;
+  --soft-amber-bg: rgba(245, 158, 11, 0.15);
+  --soft-amber-border: rgba(251, 191, 36, 0.38);
+  --soft-amber-text: #FCD34D;
+  --soft-red-bg: rgba(244, 63, 94, 0.16);
+  --soft-red-border: rgba(251, 113, 133, 0.38);
+  --soft-red-text: #FDA4AF;
+  color-scheme: dark;
+}
+.admin-shell[data-theme-mode='DARK'] h3,
+.admin-shell[data-theme-mode='DARK'] h4 {
+  color: var(--text);
+}
+.admin-shell[data-theme-mode='DARK'] .btn-danger {
+  background: rgba(244, 63, 94, 0.22);
+  color: #FDA4AF;
+  border-color: rgba(251, 113, 133, 0.45);
+}
+.admin-shell[data-theme-mode='DARK'] .btn-link {
+  color: #A5B4FC;
+}
+.admin-shell[data-theme-mode='DARK'] select option {
+  background: #1E293B;
+  color: #F8FAFC;
+}
 .admin-shell[data-theme-mode='DARK'] code {
-  background: rgba(148, 163, 184, 0.14);
+  background: rgba(148, 163, 184, 0.16);
   color: #E2E8F0;
   padding: 1px 5px;
   border-radius: 4px;

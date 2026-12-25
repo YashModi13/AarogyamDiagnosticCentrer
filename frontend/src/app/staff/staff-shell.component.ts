@@ -351,7 +351,7 @@ import { ADMIN_CONSTANTS } from '../core/constant';
     .ws-pill {
       display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
       font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em;
-      background: #E2E8F0; color: #475569;
+      background: var(--surface-alt); color: var(--muted);
     }
     .ws-pill.live { background: #DCFCE7; color: #166534; }
     .ws-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }

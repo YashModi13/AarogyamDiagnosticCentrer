@@ -64,7 +64,7 @@ export interface PageEvent {
       margin-top: 8px;
       border-top: 1px solid var(--border);
       font-size: 0.82rem;
-      color: #334155;
+      color: var(--text);
     }
     .pager-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .limit-wrap { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; font-size: 0.8rem; }
