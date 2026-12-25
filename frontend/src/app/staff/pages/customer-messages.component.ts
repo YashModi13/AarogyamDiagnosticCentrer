@@ -580,15 +580,19 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
             <h3 style="margin:0">Dispatch Log #{{ selectedLog()!.id }}</h3>
             <button type="button" class="btn btn-outline btn-sm" (click)="selectedLog.set(null)">✕ Close</button>
           </div>
-          <div class="detail-grid">
-            <div><small class="muted">Channel</small><br><span class="pill" [class]="channelPill(selectedLog()!.channel)">{{ selectedLog()!.channel }}</span></div>
-            <div><small class="muted">Status</small><br><span class="pill" [class]="statusPill(selectedLog()!.status)">{{ selectedLog()!.status }}</span></div>
-            <div><small class="muted">Provider</small><br><b>{{ selectedLog()!.provider }}</b></div>
-            <div><small class="muted">Category</small><br><b>{{ selectedLog()!.category }}</b></div>
-            <div><small class="muted">Recipient</small><br><b>{{ selectedLog()!.recipient }}</b></div>
-            <div><small class="muted">Name</small><br><b>{{ selectedLog()!.recipientName || '—' }}</b></div>
-            <div><small class="muted">Triggered By</small><br><b>{{ selectedLog()!.triggeredBy || 'SYSTEM' }}</b></div>
-            <div><small class="muted">Time</small><br><b>{{ formatTime(selectedLog()!.createdAt) }}</b></div>
+          <div class="detail-meta-card">
+            <div class="detail-row-pills">
+              <div class="detail-item"><small class="muted">Channel</small><span class="pill" [class]="channelPill(selectedLog()!.channel)">{{ selectedLog()!.channel }}</span></div>
+              <div class="detail-item"><small class="muted">Status</small><span class="pill" [class]="statusPill(selectedLog()!.status)">{{ selectedLog()!.status }}</span></div>
+              <div class="detail-item"><small class="muted">Provider</small><b>{{ selectedLog()!.provider }}</b></div>
+              <div class="detail-item"><small class="muted">Category</small><b>{{ selectedLog()!.category }}</b></div>
+            </div>
+            <div class="detail-row-fields">
+              <div class="detail-item"><small class="muted">Recipient</small><b class="wrap-any">{{ selectedLog()!.recipient }}</b></div>
+              <div class="detail-item"><small class="muted">Name</small><b>{{ selectedLog()!.recipientName || '—' }}</b></div>
+              <div class="detail-item"><small class="muted">Triggered By</small><b>{{ selectedLog()!.triggeredBy || 'SYSTEM' }}</b></div>
+              <div class="detail-item"><small class="muted">Time</small><b>{{ formatTime(selectedLog()!.createdAt) }}</b></div>
+            </div>
           </div>
           @if (selectedLog()!.subject) {
             <div style="margin-top:12px">
@@ -658,11 +662,17 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
     .ph-chip:disabled { opacity: 0.6; cursor: default; }
     .tpl-iframe { width: 100%; height: 340px; border: 1px solid var(--border); border-radius: 10px; background: #F1F5F9; }
     .info-note { background: #F8FAFC; border: 1px solid var(--border); color: #475569; padding: 8px 11px; border-radius: 8px; font-size: 0.8rem; margin-bottom: 12px; }
-    .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; background: #F8FAFC; border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 0.83rem; }
+    .detail-meta-card { background: #F8FAFC; border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .detail-row-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .detail-row-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+    .detail-item { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; font-size: 0.84rem; }
+    .detail-item small { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+    .wrap-any { overflow-wrap: anywhere; word-break: break-word; }
     .msg-box { margin-top: 4px; background: #F8FAFC; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 0.84rem; color: #0F172A; word-break: break-word; }
     .msg-box.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; }
     .err-box { background: #FEF2F2; border-color: #FECACA; color: #991B1B; }
     @media (max-width: 900px) { .cfg-split, .tpl-split { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) { .detail-row-pills, .detail-row-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `]
 })
 export class CustomerMessagesComponent implements OnInit {
