@@ -4,6 +4,7 @@ import { HttpErrorResponse, HttpInterceptorFn, provideHttpClient, withIntercepto
 import { catchError, throwError } from 'rxjs';
 import { routes } from './app.routes';
 import { AdminApiService } from './staff/core/admin-api.service';
+import { loadingInterceptor } from './core/loading.interceptor';
 
 const adminAuthExpiredInterceptor: HttpInterceptorFn = (req, next) => {
   // Public website APIs do not use sessions or JWT tokens — pass through untouched
@@ -29,6 +30,6 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideRouter(routes, withComponentInputBinding()),
-    provideHttpClient(withInterceptors([adminAuthExpiredInterceptor]))
+    provideHttpClient(withInterceptors([loadingInterceptor, adminAuthExpiredInterceptor]))
   ]
 };

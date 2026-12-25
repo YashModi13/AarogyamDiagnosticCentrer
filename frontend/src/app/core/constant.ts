@@ -51,6 +51,17 @@ export const APP_CONSTANTS = {
     SEARCH_DEBOUNCE_MS: 220,
     NOTIFICATION_POLL_MS: 15000
   },
+  LOADER: {
+    SHOW_DELAY_MS: 140,
+    SKIP_HEADER: 'X-Skip-Loader',
+    SKIP_URLS: [
+      '/api/test/keep-alive',
+      '/api/admin/staff-notifications',
+      '/api/notifications'
+    ] as string[],
+    MESSAGE: 'Loading data...',
+    SUB_MESSAGE: 'Fetching the latest records, please wait'
+  },
   RX_ACCEPT: '.jpg,.jpeg,.png,.webp,.pdf',
   DEFAULT_CURRENCY: 'INR' as 'INR' | 'USD'
 } as const;

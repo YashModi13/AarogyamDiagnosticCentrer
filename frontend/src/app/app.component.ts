@@ -8,11 +8,13 @@ import { CurrencyService } from './core/currency.service';
 import { SiteConfigService } from './core/site-config.service';
 import { NotificationService } from './core/notification.service';
 import { APP_CONSTANTS } from './core/constant';
+import { GlobalLoaderComponent } from './core/global-loader.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule, GlobalLoaderComponent],
   template: `
+    <app-global-loader />
     @if (isStaffRoute()) {
       <router-outlet />
     } @else {
