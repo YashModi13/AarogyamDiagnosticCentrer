@@ -52,15 +52,23 @@ export const APP_CONSTANTS = {
     NOTIFICATION_POLL_MS: 15000
   },
   LOADER: {
-    SHOW_DELAY_MS: 140,
+    SHOW_DELAY_MS: 220,
     SKIP_HEADER: 'X-Skip-Loader',
     SKIP_URLS: [
       '/api/test/keep-alive',
       '/api/admin/staff-notifications',
       '/api/notifications'
     ] as string[],
-    MESSAGE: 'Loading data...',
-    SUB_MESSAGE: 'Fetching the latest records, please wait'
+    MESSAGE: 'Loading...',
+    SUB_MESSAGE: 'Syncing with server',
+    WRITE_MESSAGE: 'Saving changes...',
+    WRITE_SUB_MESSAGE: 'Updating records securely',
+    AUTH_LOGIN_MESSAGE: 'Signing in...',
+    AUTH_LOGIN_SUB_MESSAGE: 'Verifying your credentials',
+    AUTH_OTP_MESSAGE: 'Verifying OTP...',
+    AUTH_OTP_SUB_MESSAGE: 'Checking your security code',
+    AUTH_RESEND_MESSAGE: 'Sending OTP...',
+    AUTH_RESEND_SUB_MESSAGE: 'Delivering a new code to your email'
   },
   RX_ACCEPT: '.jpg,.jpeg,.png,.webp,.pdf',
   DEFAULT_CURRENCY: 'INR' as 'INR' | 'USD'

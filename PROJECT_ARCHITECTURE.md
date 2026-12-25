@@ -216,7 +216,7 @@ Roles stored in `admin.role_permission`: **`SUPER_ADMIN`**, **`ADMIN`**, **`PHLE
 ## 9. Frontend Architecture (Angular 19)
 
 - **Global Interceptors** ([app.config.ts](frontend/src/app/app.config.ts)):
-  - `loadingInterceptor` → [LoadingService](frontend/src/app/core/loading.service.ts) → [GlobalLoaderComponent](frontend/src/app/core/global-loader.component.ts) (slim top progress bar + delayed spinner pill; skips background polling URLs and `X-Skip-Loader`).
+  - `loadingInterceptor` → [LoadingService](frontend/src/app/core/loading.service.ts) → [GlobalLoaderComponent](frontend/src/app/core/global-loader.component.ts) (glowing top progress bar + frosted-glass bottom-right status chip with context-aware copy for `Signing in...`, `Verifying OTP...`, `Sending OTP...`, `Saving changes...`, and `Loading...`; skips background polling URLs and `X-Skip-Loader`).
   - `adminAuthExpiredInterceptor` → clears local session and redirects to `/staff/login?reason=session_expired` on `401`.
 - **Public Routes:** `/`, `/packages`, `/tests`, `/book`, `/reports`, `/partners`, `/contact`
 - **Staff Routes (`/staff`, guarded by `staffAuthGuard` + `staffRoleGuard`):**
