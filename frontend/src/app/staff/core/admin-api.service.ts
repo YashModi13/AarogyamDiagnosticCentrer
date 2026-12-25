@@ -589,10 +589,32 @@ export class AdminApiService {
   retryNotificationAutoSend(id: number): Observable<any> {
     return this.post(`${ADMIN_REST_URLS.NOTIFICATIONS}/${id}/auto-retry`, {});
   }
+  messageLogsPage(filters: {
+    limit: number;
+    offset: number;
+    channel?: string;
+    status?: string;
+    category?: string;
+    fromDate?: string;
+    toDate?: string;
+    q?: string;
+  }): Observable<PagedResult<any>> {
+    let params = new HttpParams().set('limit', filters.limit).set('offset', filters.offset);
+    if (filters.channel && filters.channel !== 'ALL') params = params.set('channel', filters.channel);
+    if (filters.status && filters.status !== 'ALL') params = params.set('status', filters.status);
+    if (filters.category && filters.category !== 'ALL') params = params.set('category', filters.category);
+    if (filters.fromDate?.trim()) params = params.set('fromDate', filters.fromDate.trim());
+    if (filters.toDate?.trim()) params = params.set('toDate', filters.toDate.trim());
+    if (filters.q?.trim()) params = params.set('q', filters.q.trim());
+    return this.get(ADMIN_REST_URLS.MESSAGE_LOGS, params);
+  }
+  messageLogQuota(): Observable<Record<string, any>> {
+    return this.get(ADMIN_REST_URLS.MESSAGE_LOG_QUOTA);
+  }
   getMessagingConfig(): Observable<any> { return this.get(ADMIN_REST_URLS.MESSAGING_CONFIG); }
   saveMessagingConfig(cfg: any): Observable<any> { return this.put(ADMIN_REST_URLS.MESSAGING_CONFIG, cfg); }
-  testMessagingConfig(phone: string, message?: string): Observable<any> {
-    return this.post(ADMIN_REST_URLS.MESSAGING_CONFIG_TEST, { phone, message });
+  testMessagingConfig(phone: string, email?: string, message?: string): Observable<any> {
+    return this.post(ADMIN_REST_URLS.MESSAGING_CONFIG_TEST, { phone, email, message });
   }
 
   prescriptions(): Observable<any[]> { return this.get(ADMIN_REST_URLS.PRESCRIPTIONS); }

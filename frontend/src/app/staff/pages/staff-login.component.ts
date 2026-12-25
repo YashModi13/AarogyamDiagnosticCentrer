@@ -265,7 +265,9 @@ export class StaffLoginComponent implements OnInit, OnDestroy {
       retry({
         count: 2,
         delay: err => {
-          if (err?.status === 0 || err?.status === 502 || err?.status === 503 || err?.status === 504) {
+          // Only retry genuine network / cold-start gateway errors (not structured 503 app errors like SMTP failure)
+          const hasAppMessage = typeof err?.error?.message === 'string' && err.error.message.trim().length > 0;
+          if (!hasAppMessage && (err?.status === 0 || err?.status === 502 || err?.status === 503 || err?.status === 504)) {
             return timer(2000);
           }
           return throwError(() => err);

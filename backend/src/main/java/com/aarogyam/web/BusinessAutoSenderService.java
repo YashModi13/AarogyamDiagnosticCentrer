@@ -29,21 +29,29 @@ public class BusinessAutoSenderService {
     private final BookingRepository bookings;
     private final AppProperties props;
     private final ObjectMapper json;
-    private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(8))
-            .build();
+    private final MessageDispatchLogService dispatchLog;
+    private final EmailNotificationService emailService;
+    private final HttpClient http;
 
     public BusinessAutoSenderService(
             MessagingConfigRepository configRepo,
             CustomerNotificationRepository notifications,
             BookingRepository bookings,
             AppProperties props,
-            ObjectMapper json) {
+            ObjectMapper json,
+            MessageDispatchLogService dispatchLog,
+            EmailNotificationService emailService) {
         this.configRepo = configRepo;
         this.notifications = notifications;
         this.bookings = bookings;
         this.props = props;
         this.json = json;
+        this.dispatchLog = dispatchLog;
+        this.emailService = emailService;
+        long timeoutMs = Math.max(2000L, props.getMail().getHttpTimeoutMs());
+        this.http = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofMillis(timeoutMs))
+                .build();
     }
 
     public MessagingConfig currentConfig() {
@@ -56,30 +64,54 @@ public class BusinessAutoSenderService {
 
     /** Automatically sends WhatsApp & SMS from the central Business Mobile Number configured in admin.messaging_config. */
     public void autoDispatch(Booking booking, CustomerNotification notif) {
+        autoDispatch(booking, notif, "BOOKING_ALERT", "SYSTEM");
+    }
+
+    public void autoDispatch(Booking booking, CustomerNotification notif, String category, String triggeredBy) {
         MessagingConfig cfg = currentConfig();
+        String recipient10 = clean10(notif.getPhone());
+        String fullPhone = props.getWhatsappCountryCode() + recipient10;
+        String waProvider = nz(cfg.getWhatsappProvider()).isBlank() ? "NONE" : cfg.getWhatsappProvider().trim().toUpperCase();
+        String smsProvider = nz(cfg.getSmsProvider()).isBlank() ? "NONE" : cfg.getSmsProvider().trim().toUpperCase();
+
         if (!cfg.isAutoSendEnabled()) {
-            applyState(booking, notif, "WHATSAPP", false, "DISABLED", "Auto-send disabled in Business Setup", cfg.getBusinessPhone());
-            applyState(booking, notif, "SMS", false, "DISABLED", "Auto-send disabled in Business Setup", cfg.getBusinessPhone());
+            String reason = "Auto-send disabled in Business Setup";
+            applyState(booking, notif, "WHATSAPP", false, "DISABLED", reason, cfg.getBusinessPhone());
+            applyState(booking, notif, "SMS", false, "DISABLED", reason, cfg.getBusinessPhone());
+            dispatchLog.record("WHATSAPP", waProvider, category, "+" + fullPhone, notif.getPatientName(),
+                    notif.getTitle(), notif.getMessage(), "SKIPPED", reason, null, "BOOKING", notif.getBookingId(), triggeredBy);
+            dispatchLog.record("SMS", smsProvider, category, "+" + fullPhone, notif.getPatientName(),
+                    notif.getTitle(), notif.getMessage(), "SKIPPED", reason, null, "BOOKING", notif.getBookingId(), triggeredBy);
             savePair(booking, notif);
             return;
         }
 
-        String recipient10 = clean10(notif.getPhone());
-        String fullPhone = props.getWhatsappCountryCode() + recipient10;
-
         SendOutcome wa = sendWhatsapp(cfg, booking, notif, fullPhone);
         applyState(booking, notif, "WHATSAPP", wa.sent(), wa.state(), wa.infoOrError(), cfg.getBusinessPhone());
+        dispatchLog.record("WHATSAPP", waProvider, category, "+" + fullPhone, notif.getPatientName(),
+                notif.getTitle(), notif.getMessage(), mapLogStatus(wa),
+                wa.sent() ? null : wa.infoOrError(),
+                wa.sent() ? wa.infoOrError() : null,
+                "BOOKING", notif.getBookingId(), triggeredBy);
 
         SendOutcome sms = sendSms(cfg, booking, notif, recipient10, fullPhone);
         applyState(booking, notif, "SMS", sms.sent(), sms.state(), sms.infoOrError(), cfg.getBusinessPhone());
+        dispatchLog.record("SMS", smsProvider, category, "+" + fullPhone, notif.getPatientName(),
+                notif.getTitle(), notif.getMessage(), mapLogStatus(sms),
+                sms.sent() ? null : sms.infoOrError(),
+                sms.sent() ? sms.infoOrError() : null,
+                "BOOKING", notif.getBookingId(), triggeredBy);
 
         savePair(booking, notif);
     }
 
-    public Map<String, Object> sendTest(String phone, String customMessage) {
+    public Map<String, Object> sendTest(String phone, String email, String customMessage, String triggeredBy) {
         MessagingConfig cfg = currentConfig();
         String recipient10 = clean10(phone);
         String fullPhone = props.getWhatsappCountryCode() + recipient10;
+        String text = customMessage != null && !customMessage.isBlank()
+                ? customMessage.trim()
+                : "Test alert from " + nz(cfg.getBusinessLabel()) + " (Business No: +" + nz(cfg.getBusinessPhone()) + ").";
 
         Booking dummyBooking = new Booking();
         dummyBooking.setPatientName("Test Patient");
@@ -91,25 +123,72 @@ public class BusinessAutoSenderService {
         dummyNotif.setPhone(recipient10);
         dummyNotif.setPatientName("Test Patient");
         dummyNotif.setStatus("CONFIRMED");
-        dummyNotif.setMessage(customMessage != null && !customMessage.isBlank()
-                ? customMessage.trim()
-                : "Test alert from " + cfg.getBusinessLabel() + " (Business No: +" + cfg.getBusinessPhone() + ").");
+        dummyNotif.setTitle("Test Message");
+        dummyNotif.setMessage(text);
+
+        String waProvider = nz(cfg.getWhatsappProvider()).isBlank() ? "NONE" : cfg.getWhatsappProvider().trim().toUpperCase();
+        String smsProvider = nz(cfg.getSmsProvider()).isBlank() ? "NONE" : cfg.getSmsProvider().trim().toUpperCase();
 
         SendOutcome wa = sendWhatsapp(cfg, dummyBooking, dummyNotif, fullPhone);
+        dispatchLog.record("WHATSAPP", waProvider, "TEST", "+" + fullPhone, "Test Recipient",
+                "Test Message", text, mapLogStatus(wa),
+                wa.sent() ? null : wa.infoOrError(),
+                wa.sent() ? wa.infoOrError() : null,
+                "TEST", null, triggeredBy);
+
         SendOutcome sms = sendSms(cfg, dummyBooking, dummyNotif, recipient10, fullPhone);
-        return Map.of(
-                "businessPhone", cfg.getBusinessPhone(),
-                "to", "+" + fullPhone,
-                "whatsapp", Map.of("sent", wa.sent(), "state", wa.state(), "detail", wa.infoOrError()),
-                "sms", Map.of("sent", sms.sent(), "state", sms.state(), "detail", sms.infoOrError()));
+        dispatchLog.record("SMS", smsProvider, "TEST", "+" + fullPhone, "Test Recipient",
+                "Test Message", text, mapLogStatus(sms),
+                sms.sent() ? null : sms.infoOrError(),
+                sms.sent() ? sms.infoOrError() : null,
+                "TEST", null, triggeredBy);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("businessPhone", cfg.getBusinessPhone());
+        result.put("to", "+" + fullPhone);
+        result.put("whatsapp", Map.of("sent", wa.sent(), "state", wa.state(), "provider", waProvider, "detail", wa.infoOrError()));
+        result.put("sms", Map.of("sent", sms.sent(), "state", sms.state(), "provider", smsProvider, "detail", sms.infoOrError()));
+        if (email != null && !email.isBlank()) {
+            result.put("email", emailService.sendTestEmail(email.trim(), "Aarogyam Test Notification", text, triggeredBy));
+        }
+        return result;
     }
 
     private SendOutcome sendWhatsapp(MessagingConfig cfg, Booking b, CustomerNotification n, String fullPhone) {
         String provider = cfg.getWhatsappProvider() != null ? cfg.getWhatsappProvider().trim().toUpperCase() : "NONE";
         if ("NONE".equals(provider) || provider.isBlank()) {
-            return new SendOutcome(false, "NOT_CONFIGURED", "Connect Meta WhatsApp Cloud API or Business Webhook in Messages -> Business Auto-Sender Setup");
+            return new SendOutcome(false, "NOT_CONFIGURED", "Connect Brevo WhatsApp, Meta WhatsApp Cloud API or Webhook in Business Auto-Sender Setup");
         }
         try {
+            if ("BREVO_WHATSAPP".equals(provider)) {
+                AppProperties.Mail.BrevoConfig brevo = props.getMail().getBrevo();
+                String apiKey = !nz(cfg.getWhatsappApiToken()).isBlank() ? nz(cfg.getWhatsappApiToken()) : nz(brevo.getApiKey());
+                if (apiKey.isBlank() || nz(brevo.getWhatsappApiUrl()).isBlank()) {
+                    return new SendOutcome(false, "NOT_CONFIGURED", "Missing BREVO_API_KEY or BREVO_WHATSAPP_API_URL");
+                }
+                String senderNumber = !nz(cfg.getWhatsappPhoneNumberId()).isBlank()
+                        ? nz(cfg.getWhatsappPhoneNumberId())
+                        : (!nz(brevo.getWhatsappSenderNumber()).isBlank() ? nz(brevo.getWhatsappSenderNumber()) : nz(cfg.getBusinessPhone()));
+                senderNumber = senderNumber.replaceAll("\\D", "");
+                if (senderNumber.isBlank()) {
+                    return new SendOutcome(false, "NOT_CONFIGURED", "Missing Brevo WhatsApp Sender Number");
+                }
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("senderNumber", senderNumber);
+                payload.put("contactNumbers", List.of(fullPhone));
+                long templateId = parseTemplateId(cfg.getWhatsappTemplateName(), brevo.getWhatsappTemplateId());
+                if (templateId > 0) {
+                    payload.put("templateId", templateId);
+                    payload.put("params", Map.of(
+                            "patientName", nz(n.getPatientName()),
+                            "bookingId", "#" + nz(String.valueOf(n.getBookingId())),
+                            "status", nz(n.getStatus()),
+                            "message", nz(n.getMessage())));
+                } else {
+                    payload.put("text", nz(n.getMessage()));
+                }
+                return postJson(brevo.getWhatsappApiUrl(), payload, Map.of("api-key", apiKey, "Accept", "application/json"));
+            }
             if ("META_CLOUD_API".equals(provider)) {
                 String phoneId = nz(cfg.getWhatsappPhoneNumberId());
                 String token = nz(cfg.getWhatsappApiToken());
@@ -169,9 +248,24 @@ public class BusinessAutoSenderService {
     private SendOutcome sendSms(MessagingConfig cfg, Booking b, CustomerNotification n, String phone10, String fullPhone) {
         String provider = cfg.getSmsProvider() != null ? cfg.getSmsProvider().trim().toUpperCase() : "NONE";
         if ("NONE".equals(provider) || provider.isBlank()) {
-            return new SendOutcome(false, "NOT_CONFIGURED", "Connect Business Android SIM Gateway or Fast2SMS in Business Auto-Sender Setup");
+            return new SendOutcome(false, "NOT_CONFIGURED", "Connect Brevo SMS, Android SIM Gateway or Fast2SMS in Business Auto-Sender Setup");
         }
         try {
+            if ("BREVO_SMS".equals(provider)) {
+                AppProperties.Mail.BrevoConfig brevo = props.getMail().getBrevo();
+                String apiKey = !nz(cfg.getSmsGatewayToken()).isBlank() ? nz(cfg.getSmsGatewayToken()) : nz(brevo.getApiKey());
+                if (apiKey.isBlank() || nz(brevo.getSmsApiUrl()).isBlank()) {
+                    return new SendOutcome(false, "NOT_CONFIGURED", "Missing BREVO_API_KEY or BREVO_SMS_API_URL");
+                }
+                String sender = !nz(cfg.getSmsSenderId()).isBlank() ? nz(cfg.getSmsSenderId()) : nz(brevo.getSmsSender());
+                if (sender.isBlank()) sender = "Aarogyam";
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("sender", sender.length() > 11 ? sender.substring(0, 11) : sender);
+                payload.put("recipient", "+" + fullPhone);
+                payload.put("content", nz(n.getMessage()));
+                payload.put("type", "transactional");
+                return postJson(brevo.getSmsApiUrl(), payload, Map.of("api-key", apiKey, "Accept", "application/json"));
+            }
             if ("ANDROID_SMS_GATEWAY".equals(provider)) {
                 String url = nz(cfg.getSmsGatewayUrl());
                 if (url.isBlank()) {
@@ -236,15 +330,16 @@ public class BusinessAutoSenderService {
 
     private SendOutcome postJson(String url, Map<String, Object> payload, Map<String, String> headers) throws Exception {
         String body = json.writeValueAsString(payload);
+        long timeoutMs = Math.max(2000L, props.getMail().getHttpTimeoutMs());
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(URI.create(url.trim()))
-                .timeout(Duration.ofSeconds(12))
+                .timeout(Duration.ofMillis(timeoutMs))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         headers.forEach(req::header);
         HttpResponse<String> resp = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-            return new SendOutcome(true, "AUTO_SENT", "HTTP " + resp.statusCode());
+            return new SendOutcome(true, "AUTO_SENT", "HTTP " + resp.statusCode() + (nz(resp.body()).isBlank() ? "" : " " + truncate(resp.body())));
         }
         return new SendOutcome(false, "FAILED", "HTTP " + resp.statusCode() + ": " + truncate(resp.body()));
     }
@@ -291,6 +386,22 @@ public class BusinessAutoSenderService {
     private void savePair(Booking b, CustomerNotification n) {
         if (n != null) notifications.save(n);
         if (b != null && b.getId() != null) bookings.save(b);
+    }
+
+    private static String mapLogStatus(SendOutcome o) {
+        if (o.sent()) return "SENT";
+        if ("NOT_CONFIGURED".equalsIgnoreCase(o.state())) return "NOT_CONFIGURED";
+        if ("DISABLED".equalsIgnoreCase(o.state())) return "SKIPPED";
+        return "FAILED";
+    }
+
+    private static long parseTemplateId(String cfgValue, long propDefault) {
+        if (cfgValue != null && !cfgValue.isBlank()) {
+            try {
+                return Long.parseLong(cfgValue.trim());
+            } catch (NumberFormatException ignored) {}
+        }
+        return propDefault > 0 ? propDefault : 0L;
     }
 
     private static String clean10(String phone) {

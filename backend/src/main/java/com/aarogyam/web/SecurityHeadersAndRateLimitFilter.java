@@ -21,9 +21,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class SecurityHeadersAndRateLimitFilter extends OncePerRequestFilter {
     private static final long WINDOW_MS = 60_000L;
-    private static final int LOGIN_LIMIT_PER_MIN = 20;
-    private static final int PUBLIC_WRITE_LIMIT_PER_MIN = 30;
-    private static final int TRACK_LIMIT_PER_MIN = 40;
     private static final int MAX_BUCKETS = 10_000;
 
     private record Bucket(long windowStart, AtomicInteger count) {}

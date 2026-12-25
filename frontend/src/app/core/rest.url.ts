@@ -22,6 +22,7 @@ export const REST_URLS = {
 } as const;
 
 export const ADMIN_REST_URLS = {
+  ADMIN_API_BASE: resolveApiUrl('/api/admin/'),
   AUTH_LOGIN: resolveApiUrl('/api/admin/auth/login'),
   AUTH_VERIFY_OTP: resolveApiUrl('/api/admin/auth/verify-otp'),
   AUTH_RESEND_OTP: resolveApiUrl('/api/admin/auth/resend-otp'),
@@ -50,6 +51,8 @@ export const ADMIN_REST_URLS = {
   PRESCRIPTIONS: resolveApiUrl('/api/admin/prescriptions'),
   INQUIRIES: resolveApiUrl('/api/admin/inquiries'),
   NOTIFICATIONS: resolveApiUrl('/api/admin/notifications'),
+  MESSAGE_LOGS: resolveApiUrl('/api/admin/message-logs'),
+  MESSAGE_LOG_QUOTA: resolveApiUrl('/api/admin/message-logs/quota'),
   MESSAGING_CONFIG: resolveApiUrl('/api/admin/messaging-config'),
   MESSAGING_CONFIG_TEST: resolveApiUrl('/api/admin/messaging-config/test'),
   PACKAGES: resolveApiUrl('/api/admin/packages'),

@@ -59,12 +59,12 @@ AarogyamDiagnosticCentrer/
 │   └── src/main/
 │       ├── java/com/aarogyam/
 │       │   ├── AarogyamApplication.java  # Entry point + graceful in-process context restart hook
-│       │   ├── model/                # 29 JPA entities
-│       │   ├── repo/                 # 29 Spring Data JPA repositories
+│       │   ├── model/                # 31 JPA entities
+│       │   ├── repo/                 # 31 Spring Data JPA repositories
 │       │   └── web/                  # Controllers, services, security filters/interceptors, DB backup engine, WS
 │       └── resources/
 │           ├── application.properties
-│           └── db/changelog/         # Liquibase master YAML + 001–023 SQL migrations
+│           └── db/changelog/         # Liquibase master YAML + 001–025 SQL migrations
 └── frontend/
     ├── proxy.conf.json               # Local dev proxy (/api -> http://localhost:8081)
     └── src/
@@ -112,12 +112,13 @@ PostgreSQL is organized into **4 application schemas** (`cms`, `catalog`, `order
 | `022-themes-profile-notifications-security.sql` | Creates `admin.ui_theme` (6 seeded themes incl. Dark Obsidian), adds profile & lockout columns on `admin_user`, creates `admin.staff_notification` + welcome seeds |
 | `023-zero-trust-sessions.sql` | Creates `admin.user_session` for DB-backed session tracking, UA/IP binding, and instant revocation |
 | `024-staff-two-factor-otp.sql` | Adds `two_factor_enabled` flag on `admin.admin_user` and creates `admin.login_otp_challenge` table for DB-backed Email OTP 2FA |
+| `025-message-dispatch-log.sql` | Creates `admin.message_dispatch_log` (permanent audit trail of all outgoing Email, SMS & WhatsApp messages with indexes) and seeds `BREVO_WHATSAPP` / `BREVO_SMS` lookup options |
 
-### JPA Entities (29)
+### JPA Entities (31)
 - **`cms`:** `AdvantageItem`, `CollectionSlot`, `FaqItem`, `HeroOfferSlide`, `HomeSection`, `LookupOption`, `NavLink`, `PartnerModel`, `PincodeZone`, `ServiceableCity`, `SiteSetting`, `TrustMetric`, `WorkflowStep`
 - **`catalog`:** `CatalogCategory`, `HealthPackage`, `LabTest`, `PromoOffer`
 - **`orders`:** `Booking`, `CustomerNotification`, `Inquiry`, `PrescriptionRequest`
-- **`admin`:** `ActivityLog`, `AdminUser`, `DbBackupHistory`, `LoginOtpChallenge`, `MessagingConfig`, `RolePermission`, `StaffNotification`, `UiTheme`, `UserSession`
+- **`admin`:** `ActivityLog`, `AdminUser`, `DbBackupHistory`, `LoginOtpChallenge`, `MessageDispatchLog`, `MessagingConfig`, `RolePermission`, `StaffNotification`, `UiTheme`, `UserSession`
 
 ---
 
@@ -138,7 +139,7 @@ All runtime settings use `${ENV_VAR:default}` placeholders bound in [AppProperti
 | `app.defaults.*` | Default `theme-code` (`midnight-indigo`) and `avatar-color` (`#4E47B5`) |
 | `app.ws.staff-notifications-path` | WebSocket path (`/ws/staff-notifications`) |
 | `app.upload.max-rx-bytes` | Max prescription upload size (`10MB`) |
-| `spring.mail.*` / `app.mail.*` | Gmail SMTP settings (`smtp.gmail.com:587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `enabled`, `from`, `from-name`, `notify-staff-categories`) used by `EmailNotificationService` |
+| `app.mail.*` | HTTPS multi-channel Email/SMS/WhatsApp config (`app.mail.provider`: `auto` \| `brevo` \| `resend` \| `smtp`, `http-timeout-ms`, `daily-limit: 300`, `daily-warn-percent: 80`, `from`, `from-name`, `brevo.{api-url,api-key,sms-api-url,sms-sender,whatsapp-api-url,whatsapp-sender-number,whatsapp-template-id}`, `resend.*`). No SMTP username/password stored in `application.properties`. Every dispatch is logged to `admin.message_dispatch_log`. |
 | `app.two-factor.*` | Email OTP 2FA (`enabled`, `otp-length: 6`, `otp-expire-minutes: 5`, `max-attempts: 5`, `max-resends: 3`, `resend-cooldown-seconds: 30`) |
 | `app.keep-alive.*` | Self keep-alive scheduler (`enabled`, `only-when-dns`, `interval-ms: 600000`, `initial-delay-ms: 60000`, `timeout-ms`, `url`) |
 
@@ -195,7 +196,7 @@ All runtime settings use `${ENV_VAR:default}` placeholders bound in [AppProperti
 | **Dashboard & Lookups** | `GET /api/admin/overview`, `GET /api/admin/lookups`, `GET /api/admin/staff-options` |
 | **Bookings** | `GET /api/admin/bookings`, `PATCH .../assign`, `PATCH .../status`, `POST .../message-sent`, `POST .../auto-retry`, `DELETE .../{id}` |
 | **Prescriptions & Inquiries** | `GET/DELETE /api/admin/prescriptions`, `GET .../{id}/file`, `PATCH .../{id}/status`; `GET/DELETE /api/admin/inquiries`, `PATCH .../{id}/status` |
-| **Messages & Gateway** | `GET /api/admin/notifications`, `POST .../{id}/channel-sent`, `POST .../{id}/auto-retry`, `GET/PUT /api/admin/messaging-config`, `POST .../test` |
+| **Messages & Gateway** | `GET /api/admin/notifications`, `POST .../{id}/channel-sent`, `POST .../{id}/auto-retry`, `GET /api/admin/message-logs` (+ `/quota` daily free email limit/remaining/sent/failed summary, permission-filtered Email/SMS/WA dispatch history with full content viewer, filters & date range; `LOGIN_OTP` restricted to `SUPER_ADMIN`/`ADMIN`), `GET/PUT /api/admin/messaging-config`, `POST .../test` (tests WA + SMS + optional Email) |
 | **Catalog CRUD** | `/api/admin/packages`, `/api/admin/tests`, `/api/admin/categories`, `/api/admin/offers` (`GET/POST/PUT/DELETE`) |
 | **CMS CRUD** | `/api/admin/cms/{settings,nav-links,home-sections,hero-slides,metrics,workflow-steps,advantages,faqs,partner-models,cities,slots}` (+ `home-sections/reorder`, `hero-slides/{id}/image`) |
 | **Users, Roles & Audit** | `GET/POST /api/admin/users`, `PUT /api/admin/users/{id}` (compulsory validated email & 10-digit mobile), `PATCH /api/admin/users/{id}/active`, `PATCH /api/admin/users/{id}/two-factor`, `GET /api/admin/role-permissions`, `PUT .../role-permissions/{roleCode}`, `GET /api/admin/activity-logs` |

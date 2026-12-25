@@ -196,6 +196,30 @@ export const ADMIN_CONSTANTS = {
     'AUTH', 'STAFF_USER', 'BOOKING', 'PRESCRIPTION', 'INQUIRY',
     'PACKAGE', 'TEST', 'OFFER', 'CMS', 'DATABASE', 'PROFILE', 'SECURITY'
   ] as string[],
+  MESSAGE_LOGS: {
+    CHANNELS: [
+      { code: 'ALL', label: 'All Channels' },
+      { code: 'EMAIL', label: 'Email' },
+      { code: 'SMS', label: 'SMS' },
+      { code: 'WHATSAPP', label: 'WhatsApp' }
+    ],
+    STATUSES: [
+      { code: 'ALL', label: 'All Statuses' },
+      { code: 'SENT', label: 'Sent' },
+      { code: 'FAILED', label: 'Failed' },
+      { code: 'SKIPPED', label: 'Skipped' },
+      { code: 'NOT_CONFIGURED', label: 'Not Configured' }
+    ],
+    CATEGORIES: [
+      { code: 'ALL', label: 'All Categories' },
+      { code: 'BOOKING_ALERT', label: 'Booking Alert' },
+      { code: 'STAFF_ALERT', label: 'Staff Alert' },
+      { code: 'LOGIN_OTP', label: 'Login OTP' },
+      { code: 'RETRY', label: 'Retry' },
+      { code: 'TEST', label: 'Test' },
+      { code: 'SYSTEM', label: 'System' }
+    ]
+  },
   MESSAGES: {
     DB_SUMMARY_ERROR: 'Failed to load database summary.',
     DB_EXPORT_EMPTY: 'Empty backup response received.',
@@ -270,6 +294,11 @@ export const ADMIN_CONSTANTS = {
     LOGIN_OTP_INVALID: 'Invalid or expired OTP.',
     LOGIN_OTP_RESEND_ERROR: 'Could not resend OTP.',
     LOGIN_SERVER_UNREACHABLE: 'Unable to reach server (starting up or network issue). Wait 5 seconds and tap Sign In again.',
-    LOGIN_INVALID_CREDS: 'Invalid credentials or inactive account.'
+    LOGIN_INVALID_CREDS: 'Invalid credentials or inactive account.',
+    MSG_LOGS_EMPTY: 'No outgoing message logs match these filters.',
+    MSG_LOGS_LOAD_ERROR: 'Could not load message dispatch logs.',
+    MSG_CONFIG_SAVED: 'Saved Business Sender Config',
+    EMAIL_QUOTA_NEAR_LIMIT: 'Reminder: You are nearing today’s free email limit. Reserve remaining emails for critical 2FA OTP logins.',
+    EMAIL_QUOTA_REACHED: 'Daily free email limit reached! Outgoing emails (including 2FA OTPs) may be rejected until quota resets or you upgrade your Brevo plan.'
   }
 } as const;

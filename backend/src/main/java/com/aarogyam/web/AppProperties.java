@@ -82,18 +82,63 @@ public class AppProperties {
 
     public static class Mail {
         private boolean enabled = true;
+        private String provider = "auto";
+        private long httpTimeoutMs = 10_000L;
+        private int dailyLimit = 300;
+        private int dailyWarnPercent = 80;
         private String from = "";
         private String fromName = "";
         private String notifyStaffCategories = "";
+        private final BrevoConfig brevo = new BrevoConfig();
+        private final HttpEmailProvider resend = new HttpEmailProvider();
+
+        public static class HttpEmailProvider {
+            private String apiUrl = "";
+            private String apiKey = "";
+
+            public String getApiUrl() { return apiUrl; }
+            public void setApiUrl(String v) { this.apiUrl = v; }
+            public String getApiKey() { return apiKey; }
+            public void setApiKey(String v) { this.apiKey = v; }
+        }
+
+        public static class BrevoConfig extends HttpEmailProvider {
+            private String smsApiUrl = "";
+            private String smsSender = "";
+            private String whatsappApiUrl = "";
+            private String whatsappSenderNumber = "";
+            private long whatsappTemplateId = 0L;
+
+            public String getSmsApiUrl() { return smsApiUrl; }
+            public void setSmsApiUrl(String v) { this.smsApiUrl = v; }
+            public String getSmsSender() { return smsSender; }
+            public void setSmsSender(String v) { this.smsSender = v; }
+            public String getWhatsappApiUrl() { return whatsappApiUrl; }
+            public void setWhatsappApiUrl(String v) { this.whatsappApiUrl = v; }
+            public String getWhatsappSenderNumber() { return whatsappSenderNumber; }
+            public void setWhatsappSenderNumber(String v) { this.whatsappSenderNumber = v; }
+            public long getWhatsappTemplateId() { return whatsappTemplateId; }
+            public void setWhatsappTemplateId(long v) { this.whatsappTemplateId = v; }
+        }
 
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean v) { this.enabled = v; }
+        public String getProvider() { return provider; }
+        public void setProvider(String v) { this.provider = v; }
+        public long getHttpTimeoutMs() { return httpTimeoutMs; }
+        public void setHttpTimeoutMs(long v) { this.httpTimeoutMs = v; }
+        public int getDailyLimit() { return dailyLimit; }
+        public void setDailyLimit(int v) { this.dailyLimit = v; }
+        public int getDailyWarnPercent() { return dailyWarnPercent; }
+        public void setDailyWarnPercent(int v) { this.dailyWarnPercent = v; }
         public String getFrom() { return from; }
         public void setFrom(String v) { this.from = v; }
         public String getFromName() { return fromName; }
         public void setFromName(String v) { this.fromName = v; }
         public String getNotifyStaffCategories() { return notifyStaffCategories; }
         public void setNotifyStaffCategories(String v) { this.notifyStaffCategories = v; }
+        public BrevoConfig getBrevo() { return brevo; }
+        public HttpEmailProvider getResend() { return resend; }
     }
 
     public static class TwoFactor {

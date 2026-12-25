@@ -18,7 +18,7 @@ import { resolveApiUrl } from '../../core/constant';
     <div class="card" style="margin-bottom:22px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <h3>Homepage Section Structure &amp; Ordering (cms.home_section)</h3>
-        <span class="pill pill-blue">Changes apply immediately to http://localhost:4200</span>
+        <span class="pill pill-blue">Changes apply immediately to the public website</span>
       </div>
       <div class="table-wrap">
         <table class="data-table">

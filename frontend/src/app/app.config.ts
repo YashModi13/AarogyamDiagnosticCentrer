@@ -5,10 +5,17 @@ import { catchError, throwError } from 'rxjs';
 import { routes } from './app.routes';
 import { AdminApiService } from './staff/core/admin-api.service';
 import { loadingInterceptor } from './core/loading.interceptor';
+import { ADMIN_REST_URLS } from './core/rest.url';
+
+const PUBLIC_ADMIN_AUTH_URLS = [
+  ADMIN_REST_URLS.AUTH_LOGIN,
+  ADMIN_REST_URLS.AUTH_VERIFY_OTP,
+  ADMIN_REST_URLS.AUTH_RESEND_OTP
+];
 
 const adminAuthExpiredInterceptor: HttpInterceptorFn = (req, next) => {
-  // Public website APIs do not use sessions or JWT tokens — pass through untouched
-  if (!req.url.includes('/api/admin/') || req.url.includes('/api/admin/auth/login')) {
+  // Public website APIs and unauthenticated login/2FA endpoints do not trigger session-expired redirects
+  if (!req.url.startsWith(ADMIN_REST_URLS.ADMIN_API_BASE) || PUBLIC_ADMIN_AUTH_URLS.some(u => req.url.startsWith(u))) {
     return next(req);
   }
   const adminApi = inject(AdminApiService);

@@ -21,6 +21,7 @@ public class NotificationService {
     private final BookingRepository bookings;
     private final BusinessAutoSenderService autoSender;
     private final EmailNotificationService emailService;
+    private final MessageDispatchLogService dispatchLog;
 
     public NotificationService(
             CustomerNotificationRepository notifications,
@@ -28,13 +29,15 @@ public class NotificationService {
             SiteSettingRepository settings,
             BookingRepository bookings,
             BusinessAutoSenderService autoSender,
-            EmailNotificationService emailService) {
+            EmailNotificationService emailService,
+            MessageDispatchLogService dispatchLog) {
         this.notifications = notifications;
         this.lookups = lookups;
         this.settings = settings;
         this.bookings = bookings;
         this.autoSender = autoSender;
         this.emailService = emailService;
+        this.dispatchLog = dispatchLog;
     }
 
     public CustomerNotification notifyBookingStatus(Booking booking) {
@@ -83,7 +86,8 @@ public class NotificationService {
         if (target == null) {
             notifyBookingStatus(b);
         } else {
-            autoSender.autoDispatch(b, target);
+            autoSender.autoDispatch(b, target, "RETRY", "STAFF_RETRY");
+            emailService.sendBookingStatusEmail(b, target);
         }
         enrichBookingsWithAlerts(List.of(b));
         return b;
@@ -92,7 +96,8 @@ public class NotificationService {
     /** Retries automatic sending via configured Business Mobile Number for a specific notification row. */
     public CustomerNotification retryNotificationAutoDispatch(CustomerNotification n) {
         Booking parent = n.getBookingId() != null ? bookings.findById(n.getBookingId()).orElse(null) : null;
-        autoSender.autoDispatch(parent, n);
+        autoSender.autoDispatch(parent, n, "RETRY", "STAFF_RETRY");
+        if (parent != null) emailService.sendBookingStatusEmail(parent, n);
         return n;
     }
 
@@ -158,6 +163,11 @@ public class NotificationService {
         LocalDateTime now = LocalDateTime.now();
         applyChannelToNotification(n, ch, sent, actorLabel, now);
         CustomerNotification saved = notifications.save(n);
+        if (sent) {
+            dispatchLog.record(ch, "MANUAL", "BOOKING_ALERT", n.getPhone(), n.getPatientName(),
+                    n.getTitle(), n.getMessage(), "SENT", null, "Manually marked sent",
+                    "BOOKING", n.getBookingId(), actorLabel);
+        }
 
         if (n.getBookingId() != null) {
             bookings.findById(n.getBookingId()).ifPresent(b -> {

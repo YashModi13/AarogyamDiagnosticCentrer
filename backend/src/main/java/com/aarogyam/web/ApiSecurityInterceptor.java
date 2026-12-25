@@ -165,6 +165,9 @@ public class ApiSecurityInterceptor implements HandlerInterceptor {
         if (path.startsWith("/api/admin/notifications")) {
             return new Rule("MESSAGES", isWrite ? "AUTO_SEND" : null);
         }
+        if (path.startsWith("/api/admin/message-logs")) {
+            return isWrite ? null : new Rule("MESSAGES", null);
+        }
 
         if (path.startsWith("/api/admin/inquiries")) {
             return new Rule("INQUIRIES", isWrite ? "MANAGE_INQUIRIES" : null);

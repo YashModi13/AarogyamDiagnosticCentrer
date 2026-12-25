@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 public class MessagingConfigController {
     private static final Set<String> ADMIN_ROLES = Set.of("SUPER_ADMIN", "ADMIN");
 
-    public record TestSendBody(String phone, String message) {}
+    public record TestSendBody(String phone, String email, String message) {}
 
     private final MessagingConfigRepository configRepo;
     private final BusinessAutoSenderService autoSender;
@@ -96,7 +96,8 @@ public class MessagingConfigController {
         if (!ADMIN_ROLES.contains(role)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Admin access required."));
         }
-        return ResponseEntity.ok(autoSender.sendTest(body.phone(), body.message()));
+        String actorLabel = actor.fullName() + " (" + role + ")";
+        return ResponseEntity.ok(autoSender.sendTest(body.phone(), body.email(), body.message(), actorLabel));
     }
 
     private Map<String, Object> toSafeDto(MessagingConfig c) {
