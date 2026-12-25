@@ -86,8 +86,10 @@ public class EmailNotificationService {
                 "bookingId", booking.getId() != null ? String.valueOf(booking.getId()) : "",
                 "status", notif.getStatus() != null ? notif.getStatus() : "",
                 "message", notif.getMessage() != null ? notif.getMessage() : "");
+        String status = notif.getStatus() != null ? notif.getStatus().trim().toUpperCase() : "";
+        String tplCode = "REPORT_READY".equals(status) ? "REPORT_READY_EMAIL" : "BOOKING_ALERT_EMAIL";
         var rendered = templateService.render(
-                "BOOKING_ALERT_EMAIL",
+                tplCode,
                 vars,
                 true,
                 notif.getTitle(),

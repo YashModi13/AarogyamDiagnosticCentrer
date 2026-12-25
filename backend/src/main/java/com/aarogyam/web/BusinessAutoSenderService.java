@@ -90,18 +90,20 @@ public class BusinessAutoSenderService {
             return;
         }
 
-        SendOutcome wa = sendWhatsapp(cfg, booking, notif, fullPhone);
+        CustomerNotification waCopy = renderChannelCopy(notif, "WHATSAPP");
+        SendOutcome wa = sendWhatsapp(cfg, booking, waCopy, fullPhone);
         applyState(booking, notif, "WHATSAPP", wa.sent(), wa.state(), wa.infoOrError(), cfg.getBusinessPhone());
         dispatchLog.record("WHATSAPP", waProvider, category, "+" + fullPhone, notif.getPatientName(),
-                notif.getTitle(), notif.getMessage(), mapLogStatus(wa),
+                notif.getTitle(), waCopy.getMessage(), mapLogStatus(wa),
                 wa.sent() ? null : wa.infoOrError(),
                 wa.sent() ? wa.infoOrError() : null,
                 "BOOKING", notif.getBookingId(), triggeredBy);
 
-        SendOutcome sms = sendSms(cfg, booking, notif, recipient10, fullPhone);
+        CustomerNotification smsCopy = renderChannelCopy(notif, "SMS");
+        SendOutcome sms = sendSms(cfg, booking, smsCopy, recipient10, fullPhone);
         applyState(booking, notif, "SMS", sms.sent(), sms.state(), sms.infoOrError(), cfg.getBusinessPhone());
         dispatchLog.record("SMS", smsProvider, category, "+" + fullPhone, notif.getPatientName(),
-                notif.getTitle(), notif.getMessage(), mapLogStatus(sms),
+                notif.getTitle(), smsCopy.getMessage(), mapLogStatus(sms),
                 sms.sent() ? null : sms.infoOrError(),
                 sms.sent() ? sms.infoOrError() : null,
                 "BOOKING", notif.getBookingId(), triggeredBy);
@@ -464,6 +466,36 @@ public class BusinessAutoSenderService {
                 n.setSmsError(sent ? null : truncate(infoOrError));
             }
         }
+    }
+
+    private CustomerNotification renderChannelCopy(CustomerNotification source, String channel) {
+        if (source == null || "LOGIN_OTP".equalsIgnoreCase(source.getStatus())) return source;
+        String status = nz(source.getStatus()).toUpperCase();
+        String tplCode = "REPORT_READY".equals(status)
+                ? ("WHATSAPP".equals(channel) ? "REPORT_READY_WHATSAPP" : "REPORT_READY_SMS")
+                : ("WHATSAPP".equals(channel) ? "BOOKING_ALERT_WHATSAPP" : "BOOKING_ALERT_SMS");
+        String brand = !nz(props.getMail().getFromName()).isBlank()
+                ? nz(props.getMail().getFromName()) : "Aarogyam Diagnostic Centre";
+        var rendered = templateService.render(
+                tplCode,
+                Map.of(
+                        "brand", brand,
+                        "bookingId", source.getBookingId() != null ? String.valueOf(source.getBookingId()) : "",
+                        "status", status,
+                        "patientName", !nz(source.getPatientName()).isBlank() ? nz(source.getPatientName()) : "Customer",
+                        "title", nz(source.getTitle()),
+                        "message", nz(source.getMessage())),
+                false,
+                nz(source.getTitle()),
+                nz(source.getMessage()));
+        CustomerNotification copy = new CustomerNotification();
+        copy.setBookingId(source.getBookingId());
+        copy.setPhone(source.getPhone());
+        copy.setPatientName(source.getPatientName());
+        copy.setStatus(source.getStatus());
+        copy.setTitle(rendered.subject());
+        copy.setMessage(rendered.body());
+        return copy;
     }
 
     private void savePair(Booking b, CustomerNotification n) {
