@@ -114,8 +114,13 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <input [(ngModel)]="cfg.whatsappTemplateName" placeholder="e.g. 12" />
                 </div>
                 <div>
-                  <label>API Key Override {{ cfg.hasWhatsappToken ? '(Saved)' : '' }}</label>
-                  <input [(ngModel)]="cfg.whatsappApiToken" type="password" placeholder="Reuses BREVO_API_KEY" />
+                  <label>
+                    API Key Override {{ cfg.hasWhatsappToken ? '(Saved)' : '' }}
+                    @if (cfg.hasWhatsappToken) {
+                      <button type="button" class="btn-link" style="margin-left:6px;color:#DC2626" (click)="clearSavedToken('WHATSAPP')">Clear</button>
+                    }
+                  </label>
+                  <input [(ngModel)]="cfg.whatsappApiToken" type="password" autocomplete="new-password" placeholder="Reuses BREVO_API_KEY" />
                 </div>
               </div>
             } @else if (cfg.whatsappProvider === 'META_CLOUD_API') {
@@ -165,8 +170,13 @@ import { PageEvent, PaginatorComponent } from '../core/paginator.component';
                   <input [(ngModel)]="cfg.smsSenderId" maxlength="11" placeholder="Aarogyam" />
                 </div>
                 <div>
-                  <label>API Key Override {{ cfg.hasSmsToken ? '(Saved)' : '' }}</label>
-                  <input [(ngModel)]="cfg.smsGatewayToken" type="password" placeholder="Reuses BREVO_API_KEY" />
+                  <label>
+                    API Key Override {{ cfg.hasSmsToken ? '(Saved)' : '' }}
+                    @if (cfg.hasSmsToken) {
+                      <button type="button" class="btn-link" style="margin-left:6px;color:#DC2626" (click)="clearSavedToken('SMS')">Clear</button>
+                    }
+                  </label>
+                  <input [(ngModel)]="cfg.smsGatewayToken" type="password" autocomplete="new-password" placeholder="Reuses BREVO_API_KEY" />
                 </div>
               </div>
             } @else if (cfg.smsProvider === 'ANDROID_SMS_GATEWAY') {
@@ -894,6 +904,22 @@ export class CustomerMessagesComponent implements OnInit {
     this.logSearchTimer = setTimeout(() => { this.logOffset.set(0); this.loadLogs(); }, 250);
   }
   onLogPage(e: PageEvent) { this.logLimit.set(e.limit); this.logOffset.set(e.offset); this.loadLogs(); }
+
+  clearSavedToken(channel: 'WHATSAPP' | 'SMS') {
+    this.savingCfg.set(true);
+    this.cfgMsg.set('');
+    const payload = channel === 'WHATSAPP'
+      ? { clearWhatsappToken: true }
+      : { clearSmsToken: true };
+    this.api.saveMessagingConfig(payload).subscribe({
+      next: res => {
+        this.cfg = { ...this.cfg, ...res, whatsappApiToken: '', smsGatewayToken: '' };
+        this.savingCfg.set(false);
+        this.cfgMsg.set(this.msgs.MSG_CONFIG_SAVED);
+      },
+      error: () => this.savingCfg.set(false)
+    });
+  }
 
   saveConfig() {
     this.savingCfg.set(true);
